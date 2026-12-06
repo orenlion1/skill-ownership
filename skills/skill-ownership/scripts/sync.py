@@ -285,8 +285,59 @@ def render(result: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def _snapshot(repository: Path) -> tuple[dict[str, tuple[bytes, int]], bytes | None]:
+    """The carried files with their modes, and the pin bytes, before an apply writes."""
+    directory = safe_destination(repository, CARRIED)
+    files = {name: (content, (directory / name).stat().st_mode & 0o777)
+             for name, content in carried_files(repository).items()}
+    pin = safe_destination(repository, versioning.PIN_RELATIVE)
+    return files, (pin.read_bytes() if pin.is_file() else None)
+
+
+def _restore(repository: Path, snapshot: tuple[dict[str, tuple[bytes, int]], bytes | None]) -> None:
+    """Put back every carried file and the pin that differ from the snapshot."""
+    files, pin_bytes = snapshot
+    directory = safe_destination(repository, CARRIED)
+    current = carried_files(repository)
+    for name in current:
+        if name not in files:
+            path = directory / name
+            with destination_parent(repository, path.relative_to(repository)) as parent:
+                os.unlink(path.name, dir_fd=parent)
+    for name, (content, mode) in files.items():
+        if current.get(name) != content:
+            replace_file(repository, directory / name, content, mode)
+    if directory.is_dir():
+        for parent in sorted((p for p in directory.rglob('*') if p.is_dir()), reverse=True):
+            if not any(parent.iterdir()):
+                with destination_parent(repository, parent.relative_to(repository)) as fd:
+                    os.rmdir(parent.name, dir_fd=fd)
+    pin = safe_destination(repository, versioning.PIN_RELATIVE)
+    if pin_bytes is None and pin.is_file():
+        with destination_parent(repository, pin.relative_to(repository)) as parent:
+            os.unlink(pin.name, dir_fd=parent)
+    elif pin_bytes is not None and (not pin.is_file() or pin.read_bytes() != pin_bytes):
+        replace_file(repository, pin, pin_bytes, 0o644)
+
+
 def apply(repository: Path, source: str | None = None, to: str | None = None,
           repository_url: str | None = None) -> dict:
+    """Apply a release, or leave the carried copy and pin as they were if any step fails.
+
+    The carried files are written before the pin, so without this a failure in between
+    would leave a carried copy that no longer matches its pin.
+    """
+    repository = Path(repository)
+    snapshot = _snapshot(repository)
+    try:
+        return _apply_release(repository, source, to, repository_url)
+    except BaseException:
+        _restore(repository, snapshot)
+        raise
+
+
+def _apply_release(repository: Path, source: str | None = None, to: str | None = None,
+                   repository_url: str | None = None) -> dict:
     """Replace the carried copy with a release and update the pin in the same change."""
     repository = Path(repository)
     pin = _load(repository)
