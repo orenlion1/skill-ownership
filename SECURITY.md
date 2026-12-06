@@ -75,7 +75,8 @@ fingerprints are never committed. The public policy holds only a placeholder. Th
 a JSON list of `{"length", "sha256"}` entries from `DISCLOSURE_PRIVATE_FINGERPRINTS`: CI
 uses the protected base's scanner on the candidate merge commit in a separate
 `pull_request_target` workflow. It fetches candidate Git objects into a bare repository.
-Require the **Trusted private disclosure** commit status from GitHub Actions on main.
+Require the GitHub Actions **scan** check from **Trusted private disclosure** on main.
+Its job checks the candidate and records a separate status on the merge commit.
 Main and release-tag pushes also run the private scan; `scripts/check-disclosure.sh`
 uses the private one-identifier-per-line file at `~/private/identifiers.txt` or
 `DISCLOSURE_IDENTIFIERS_FILE`. With no identifier file it reads digests from
