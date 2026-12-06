@@ -109,6 +109,16 @@ class InstitutionalScanTests(unittest.TestCase):
                  '-qm', 'Unapproved identity fixture')
         self.assertEqual(self.scan().returncode, 1)
 
+    def test_dependabot_signoff_is_allowed_without_allowing_other_github_addresses(self):
+        self.git('-c', 'user.email=49699333+dependabot[bot]@users.noreply.github.com',
+                 'commit', '--allow-empty', '-qm',
+                 'Bump actions\n\nSigned-off-by: dependabot[bot] <support@github.com>')
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.git('commit', '--allow-empty', '-qm',
+                 'Unapproved\n\nSigned-off-by: someone <support-team' + '@' + 'github.com>')
+        self.assertEqual(self.scan().returncode, 1)
+
     def test_deleted_data_and_side_branch_are_not_hidden(self):
         self.git('checkout', '-qb', 'fixture-side')
         self.write('incident.md', 'person' + '@' + 'institution.invalid-corp.com')
