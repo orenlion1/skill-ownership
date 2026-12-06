@@ -7,14 +7,39 @@ set -euo pipefail
 # Scan the repository these scripts were pointed at, never the one Git happened to export.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 repository_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-bash "$repository_root/scripts/scan-secrets.sh" "$repository_root"
+
 # Real institution fingerprints are private: load them from a local file outside the repository.
+fingerprint_args=(--require-private-fingerprints)
+identifier_file=${DISCLOSURE_IDENTIFIERS_FILE:-$HOME/private/identifiers.txt}
+if [[ -n ${DISCLOSURE_IDENTIFIERS_FILE:-} || -f $identifier_file ]]; then
+  fingerprint_args+=(--identifiers-file "$identifier_file")
+fi
 private_fingerprints=${DISCLOSURE_PRIVATE_FINGERPRINTS_FILE:-$HOME/.config/disclosure/private-fingerprints.json}
 if [ -z "${DISCLOSURE_PRIVATE_FINGERPRINTS:-}" ] && [ -f "$private_fingerprints" ]; then
   DISCLOSURE_PRIVATE_FINGERPRINTS=$(cat -- "$private_fingerprints")
   export DISCLOSURE_PRIVATE_FINGERPRINTS
 fi
-if [ -z "${DISCLOSURE_PRIVATE_FINGERPRINTS:-}" ]; then
-  echo "Private institution fingerprints not configured; scanning with the public policy only." >&2
+reviews_file=${DISCLOSURE_REVIEWED_OCCURRENCES_FILE:-$HOME/.config/disclosure/reviewed-occurrences.json}
+if [[ -f $reviews_file && -z ${DISCLOSURE_REVIEWED_OCCURRENCES:-} ]]; then
+  DISCLOSURE_REVIEWED_OCCURRENCES=$(cat -- "$reviews_file")
+  export DISCLOSURE_REVIEWED_OCCURRENCES
 fi
-python3 "$repository_root/scripts/scan-institutional-data.py" --repository "$repository_root"
+scan_root=$repository_root
+if [[ ${1:-} == --pre-push ]]; then
+  temp_dir=$(mktemp -d)
+  trap 'rm -rf -- "$temp_dir"' EXIT
+  scan_root="$temp_dir/outgoing.git"
+  git clone --quiet --mirror --shared -- "$repository_root" "$scan_root"
+  head=$(git -C "$repository_root" rev-parse HEAD)
+  git -C "$scan_root" update-ref --no-deref HEAD "$head"
+  while read -r _ local_oid destination _; do
+    git check-ref-format "$destination" >/dev/null || exit 1
+    [[ $local_oid =~ ^0+$ ]] && local_oid=$head
+    git -C "$scan_root" update-ref "refs/outgoing/$destination" "$local_oid" 2>/dev/null || exit 1
+  done
+fi
+bash "$repository_root/scripts/scan-secrets.sh" "$scan_root"
+python3 "$repository_root/scripts/scan-institutional-data.py" "${fingerprint_args[@]}" --repository "$scan_root"
+if [[ $scan_root != "$repository_root" ]]; then
+  python3 "$repository_root/scripts/scan-institutional-data.py" "${fingerprint_args[@]}" --staged --repository "$repository_root"
+fi

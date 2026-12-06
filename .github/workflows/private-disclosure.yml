@@ -1,0 +1,40 @@
+name: Trusted private disclosure
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Fetch candidate objects without checking out PR files
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          bare="$RUNNER_TEMP/candidate.git"
+          git init --bare "$bare"
+          git -C "$bare" fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/pull/$NUMBER/merge"
+          sha=$(git -C "$bare" rev-parse 'FETCH_HEAD^{commit}')
+          test "$(git -C "$bare" show -s --format=%P "$sha")" = "$BASE $HEAD_SHA"
+          git -C "$bare" update-ref HEAD "$sha"
+          echo "CANDIDATE=$sha" >> "$GITHUB_ENV"
+      - name: Apply trusted policy to candidate Git objects
+        env:
+          DISCLOSURE_REVIEWED_OCCURRENCES: ${{ secrets.DISCLOSURE_REVIEWED_OCCURRENCES }}
+          DISCLOSURE_PRIVATE_FINGERPRINTS: ${{ secrets.DISCLOSURE_PRIVATE_FINGERPRINTS }}
+        run: python3 -I scripts/scan-institutional-data.py --repository "$RUNNER_TEMP/candidate.git" --require-private-fingerprints
+      - name: Record success on the scanned merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" -f state=success -f context='Trusted private disclosure' -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

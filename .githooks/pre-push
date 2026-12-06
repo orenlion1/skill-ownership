@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repository_root=$(git rev-parse --show-toplevel)
-exec bash "$repository_root/scripts/check-disclosure.sh"
+exec bash "$repository_root/scripts/check-disclosure.sh" --pre-push
