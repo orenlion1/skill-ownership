@@ -50,6 +50,11 @@ def load_policy(path, require_private=False):
         policy['blocked_fingerprints'] = policy['blocked_fingerprints'] + extra
     elif require_private:
         raise ValueError('private fingerprints required')
+    reviewed = json.loads(os.environ.get('DISCLOSURE_REVIEWED_OCCURRENCES') or '[]')
+    if not isinstance(reviewed, list) or not all(
+            isinstance(item, str) and re.fullmatch('[a-f0-9]{64}', item) for item in reviewed):
+        raise ValueError('invalid private review records')
+    policy['reviewed_occurrences'] = set(reviewed)
     for entry in policy['blocked_fingerprints']:
         if (type(entry['length']) is not int or not 3 <= entry['length'] <= 128
                 or not re.fullmatch('[a-f0-9]{64}', entry['sha256'])):
@@ -75,14 +80,23 @@ def load_policy(path, require_private=False):
     return policy
 
 
-def identifier_rules(text, policy):
+def identifier_rules(text, policy, allow_reviews=False):
     rules = set()
     canonical = normalize(text)
     for entry in policy['blocked_fingerprints']:
         width = entry['length']
-        if any(hashlib.sha256(canonical[i:i + width].encode()).hexdigest() == entry['sha256']
-               for i in range(len(canonical) - width + 1)):
+        for i in range(len(canonical) - width + 1):
+            if hashlib.sha256(canonical[i:i + width].encode()).hexdigest() != entry['sha256']:
+                continue
+            # Bind each adjudication to the exact input, normalized offset, and identifier.
+            # URL components get independent scans; never apply a review to a component.
+            if allow_reviews and policy['reviewed_occurrences']:
+                digest = hashlib.sha256(text.encode()).hexdigest()
+                key = f"{digest}:{i}:{entry['sha256']}"
+                if hashlib.sha256(key.encode()).hexdigest() in policy['reviewed_occurrences']:
+                    continue
             rules.add('institution-fingerprint')
+            break
     if any(not reserved(m.group(1).lower()) and m.group(1).lower()
            not in policy['public_email_domains'] and m.group().lower()
            not in policy['public_email_addresses'] for m in EMAIL.finditer(text)):
@@ -95,7 +109,7 @@ def identifier_rules(text, policy):
 
 
 def content_rules(text, policy):
-    rules = identifier_rules(text, policy)
+    rules = identifier_rules(text, policy, allow_reviews=True)
     for match in URL.finditer(text):
         try:
             # Documentation sometimes quotes an escaped URL regex rather than a literal URL.
@@ -228,6 +242,15 @@ class Scanner:
         return int(bool(self.failures))
 
 
+def fingerprints_from_file(path):
+    names = {normalize(line.strip()) for line in path.read_text(encoding='utf-8').splitlines()
+             if line.strip()}
+    if not names or any(not 3 <= len(name) <= 128 for name in names):
+        raise ValueError('invalid identifier file')
+    return [dict(length=len(name), sha256=hashlib.sha256(name.encode()).hexdigest())
+            for name in sorted(names)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repository', type=Path, default=Path('.'))
@@ -235,8 +258,11 @@ def main():
     parser.add_argument('--staged', action='store_true', help='Index only; permits an unborn initial commit')
     parser.add_argument('--require-private-fingerprints', action='store_true',
                         help=f'Fail closed unless {PRIVATE_FINGERPRINTS} supplies fingerprints')
+    parser.add_argument('--identifiers-file', type=Path, help='private identifier list, one per line')
     args = parser.parse_args()
     try:
+        if args.identifiers_file:
+            os.environ[PRIVATE_FINGERPRINTS] = json.dumps(fingerprints_from_file(args.identifiers_file))
         return Scanner(args.repository, load_policy(
             args.policy, args.require_private_fingerprints)).scan(args.staged)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):

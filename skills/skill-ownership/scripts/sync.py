@@ -10,13 +10,16 @@ review path.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
+import secrets
 import os
 import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 import versioning
 
@@ -52,12 +55,100 @@ def releases(source: str) -> dict[str, str]:
     return found
 
 
+def github_project(url: str) -> str:
+    versioning.validate_repository_url(url)
+    parsed = urlsplit(url)
+    project = parsed.path.strip('/').removesuffix('.git')
+    if parsed.netloc != 'github.com' or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', project):
+        raise ValueError('release verification requires a canonical GitHub repository URL')
+    return project
+
+
+def published_tags(url: str) -> set[str]:
+    project = github_project(url)
+    data = subprocess.check_output(['gh', 'api', '--hostname', 'github.com', '--paginate', '--slurp',
+                                    f'repos/{project}/releases?per_page=100'], text=True)
+    return {release['tag_name'] for page in json.loads(data) for release in page
+            if release['published_at'] and not release['draft'] and not release['prerelease']}
+
+
+def safe_destination(root: Path, relative: str) -> Path:
+    if not versioning.safe_relative(relative):
+        raise ValueError('invalid destination path')
+    path = root
+    for part in Path(relative).parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError('destination must not contain a symlink')
+    return path
+
+
+@contextmanager
+def destination_parent(root: Path, relative: Path, create=False):
+    """Anchor every filesystem mutation to directory handles opened without following links."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(root, flags)
+    try:
+        for part in relative.parent.parts:
+            if create:
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def replace_file(root: Path, path: Path, content: bytes, mode: int) -> None:
+    with destination_parent(root, path.relative_to(root), create=True) as parent:
+        temporary = '.sync-' + secrets.token_hex(16)
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, 'wb') as staged:
+                staged.write(content)
+                os.fchmod(staged.fileno(), mode)
+            os.replace(temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent)
+        finally:
+            try:
+                os.unlink(temporary, dir_fd=parent)
+            except FileNotFoundError:
+                pass
+
+
+def verify_publication(project: str, tag: str, sha: str) -> None:
+    def api(path: str):
+        data = subprocess.check_output(['gh', 'api', '--hostname', 'github.com',
+                                        f'repos/{project}/{path}'.rstrip('/')], text=True)
+        return json.loads(data)
+
+    branch = api('')['default_branch']
+    comparison = api(f'compare/{sha}...{quote(branch, safe="")}')
+    if comparison['merge_base_commit']['sha'] != sha:
+        raise ValueError('release is outside default branch history')
+    for workflow in ('security.yml', 'release.yml'):
+        runs = api(f'actions/workflows/{workflow}/runs?event=push&head_sha={sha}&per_page=100')
+        tagged = [run for run in runs['workflow_runs'] if run['head_branch'] == tag
+                  and run['head_sha'] == sha]
+        if not tagged or tagged[0]['conclusion'] != 'success':
+            raise ValueError(f'release {tag} lacks successful tag verification for {workflow}')
+
+
 class Upstream:
     """A throwaway local mirror of the release tags, outside the target repository."""
 
-    def __init__(self, source: str):
+    def __init__(self, source: str, canonical: str):
         self.source = source
-        self.releases = releases(source)
+        self.project = github_project(canonical)
+        approved = published_tags(canonical)
+        canonical_refs = releases(canonical)
+        self.releases = {tag: sha for tag, sha in canonical_refs.items() if tag in approved}
+        if not self.releases:
+            raise ValueError('no published stable release tags')
         self.directory = Path(tempfile.mkdtemp(prefix='skill-ownership-sync-'))
         _git('init', '--quiet', '--bare', str(self.directory))
 
@@ -78,8 +169,12 @@ class Upstream:
 
     def files(self, version: str) -> dict[str, tuple[bytes, bool]]:
         """Carried files of a release: relative path to (content, executable)."""
+        verify_publication(self.project, version, self.releases[version])
         self.fetch(version)
-        listing = _git('ls-tree', '-r', '-z', version, '--', CARRIED, cwd=self.directory)
+        commit = self.releases[version]
+        if _git('rev-parse', f'{version}^{{commit}}', cwd=self.directory).strip() != commit:
+            raise ValueError('fetched release differs from its published tag')
+        listing = _git('ls-tree', '-r', '-z', commit, '--', CARRIED, cwd=self.directory)
         result = {}
         for entry in filter(None, listing.split('\0')):
             meta, _, path = entry.partition('\t')
@@ -95,7 +190,7 @@ class Upstream:
 
 
 def carried_files(repository: Path) -> dict[str, bytes]:
-    directory = repository / CARRIED
+    directory = safe_destination(repository, CARRIED)
     if directory.is_symlink():
         raise ValueError(f'{CARRIED} must not be a symlink')
     if not directory.is_dir():
@@ -103,10 +198,12 @@ def carried_files(repository: Path) -> dict[str, bytes]:
     files = {}
     for path in sorted(directory.rglob('*')):
         relative = path.relative_to(directory).as_posix()
-        if '__pycache__' in path.parts or path.is_dir():
-            continue
         if path.is_symlink():
             raise ValueError(f'{CARRIED}/{relative} must not be a symlink')
+        if '__pycache__' in path.parts or path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError('carried entry is not a regular file')
         files[relative] = path.read_bytes()
     return files
 
@@ -120,7 +217,7 @@ def drift(repository: Path, pinned: dict[str, tuple[bytes, bool]], adaptations: 
 
 
 def _load(repository: Path) -> dict | None:
-    path = repository / versioning.PIN_RELATIVE
+    path = safe_destination(repository, versioning.PIN_RELATIVE)
     if not path.exists() and not path.is_symlink():
         return None
     return versioning.load_pin(path)
@@ -133,7 +230,7 @@ def report(repository: Path, source: str | None = None) -> dict:
     if pin is None:
         raise ValueError(f'pin is missing: {versioning.PIN_RELATIVE}; adopt with sync --apply '
                          f'--upstream <repository>')
-    with Upstream(source or pin['upstream_repository']) as upstream:
+    with Upstream(source or pin['upstream_repository'], pin['upstream_repository']) as upstream:
         current = pin['version']
         if upstream.releases.get(current) != pin['commit']:
             raise ValueError(f'pin commit {pin["commit"]} does not match upstream release '
@@ -191,7 +288,11 @@ def apply(repository: Path, source: str | None = None, to: str | None = None,
     pin = _load(repository)
     if pin is None and not source:
         raise ValueError('first adoption needs --upstream <repository>')
-    with Upstream(source or pin['upstream_repository']) as upstream:
+    canonical = pin['upstream_repository'] if pin else repository_url or source
+    versioning.validate_repository_url(canonical)
+    if source and source.startswith(('https:', 'http:')):
+        versioning.validate_repository_url(source)
+    with Upstream(source or canonical, canonical) as upstream:
         target = to or max(upstream.releases, key=version_key)
         if target not in upstream.releases:
             raise ValueError(f'no release {target} at {upstream.source}')
@@ -213,11 +314,15 @@ def apply(repository: Path, source: str | None = None, to: str | None = None,
         elif carried_files(repository):
             raise ValueError(f'{CARRIED} exists without a pin; remove it or add a pin first')
         release = upstream.files(target)
-        directory = repository / CARRIED
+        directory = safe_destination(repository, CARRIED)
         before = carried_files(repository)
+        for name in release:
+            safe_destination(directory, name)
         for name in before:
             if name not in adaptations and name not in release:
-                (directory / name).unlink()
+                path = directory / name
+                with destination_parent(repository, path.relative_to(repository)) as parent:
+                    os.unlink(path.name, dir_fd=parent)
         changed = sorted(name for name in set(before) | set(release)
                          if name not in adaptations
                          and before.get(name) != (release[name][0] if name in release else None))
@@ -225,21 +330,23 @@ def apply(repository: Path, source: str | None = None, to: str | None = None,
             if name in adaptations and name in before:
                 continue
             path = directory / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content)
-            path.chmod(0o755 if executable else 0o644)
+            replace_file(repository, path, content, 0o755 if executable else 0o644)
         for parent in sorted((p for p in directory.rglob('*') if p.is_dir()), reverse=True):
             if not any(parent.iterdir()):
-                parent.rmdir()
+                with destination_parent(repository, parent.relative_to(repository)) as fd:
+                    os.rmdir(parent.name, dir_fd=fd)
         if 'SKILL.md' in adaptations:
-            versioning.set_version(directory / 'SKILL.md', target)
+            with tempfile.TemporaryDirectory() as stage:
+                adapted = Path(stage) / 'SKILL.md'
+                adapted.write_bytes(before['SKILL.md'])
+                versioning.set_version(adapted, target)
+                replace_file(repository, directory / 'SKILL.md', adapted.read_bytes(), 0o644)
         new_pin = {'schema': versioning.PIN_SCHEMA,
                    'upstream_repository': (pin['upstream_repository'] if pin
                                            else repository_url or source),
                    'commit': upstream.releases[target], 'version': target,
                    'local_adaptations': pin['local_adaptations'] if pin else []}
-        pin_path = repository / versioning.PIN_RELATIVE
-        pin_path.parent.mkdir(parents=True, exist_ok=True)
-        pin_path.write_text(json.dumps(new_pin, indent=2) + '\n', encoding='utf-8')
+        pin_path = safe_destination(repository, versioning.PIN_RELATIVE)
+        replace_file(repository, pin_path, (json.dumps(new_pin, indent=2) + '\n').encode(), 0o644)
         return {'from': pin['version'] if pin else None, 'to': target, 'changed': changed,
                 'preserved': sorted(adaptations & set(before))}

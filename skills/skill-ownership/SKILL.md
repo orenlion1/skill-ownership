@@ -47,16 +47,7 @@ Typical requests, in the order a new repository meets them:
 
 ## Adopt
 
-Use once, when the repository does not carry this skill yet. The script is not in the
-target at that point, so run it from a full clone of the upstream (sync reads its release
-tags). From the target repository's root:
-
-```sh
-git clone https://github.com/orenlion1/skill-ownership.git ../skill-ownership
-python3 ../skill-ownership/skills/skill-ownership/scripts/ownership.py sync \
-  --repository . --apply --upstream ../skill-ownership \
-  --upstream-url https://github.com/orenlion1/skill-ownership
-```
+Follow the [release bootstrap](references/sync.md#first-adoption) in the target repository.
 
 It copies the latest release into `skills/skill-ownership/` and writes
 `policy/skill-ownership-pin.json`; add `--to <version>` for an older release. Next, add a

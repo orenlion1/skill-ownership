@@ -26,10 +26,8 @@ Before the initial commit, the institutional preflight can run with
 ## GitHub gates
 
 [Security](.github/workflows/security.yml) runs on pull requests, merge queues, all branch
-and tag pushes, and manual dispatch. It has read-only permissions, no supplied repository
-secrets, disabled checkout credential persistence, full-depth fetches, SHA-pinned actions,
-and a checksum-pinned standalone Gitleaks release. It uses `pull_request`, never privileged
-`pull_request_target`, and uploads no scanner output or sensitive findings as artifacts.
+and tag pushes, and manual dispatch. It has read-only permissions, a private fingerprint input for trusted scans, disabled checkout credential persistence, full-depth fetches, SHA-pinned actions,
+and a checksum-pinned standalone Gitleaks release. It tests contributed code on `pull_request` and uploads no scanner output or sensitive findings as artifacts.
 
 - **Secret scan** first runs `python3 scripts/test_secret_scan.py`, then
   `bash scripts/scan-secrets.sh .`. The real-scanner tests exercise deleted credentials,
@@ -75,11 +73,23 @@ domains, longer identifiers, or punctuation-separated text. Fingerprints avoid c
 literal names; they do not hide easily guessed names from dictionary attacks, so real
 fingerprints are never committed. The public policy holds only a placeholder. The scanner adds
 a JSON list of `{"length", "sha256"}` entries from `DISCLOSURE_PRIVATE_FINGERPRINTS`: CI
-reads it from the repository secret of that name and requires it except on fork and
-Dependabot pull requests, which GitHub runs without secrets; `scripts/check-disclosure.sh`
-reads it from `~/.config/disclosure/private-fingerprints.json` (or
-`DISCLOSURE_PRIVATE_FINGERPRINTS_FILE`) and warns when it is absent. Do not submit the original values to a
+uses the protected base's scanner on the candidate merge commit in a separate
+`pull_request_target` workflow. It fetches candidate Git objects into a bare repository.
+Require the **Trusted private disclosure** commit status from GitHub Actions on main.
+Main and release-tag pushes also run the private scan; `scripts/check-disclosure.sh`
+uses the private one-identifier-per-line file at `~/private/identifiers.txt` or
+`DISCLOSURE_IDENTIFIERS_FILE`. With no identifier file it reads digests from
+`~/.config/disclosure/private-fingerprints.json` (or
+`DISCLOSURE_PRIVATE_FINGERPRINTS_FILE`) and blocks publication when it is absent. Do not submit the original values to a
 public issue, PR discussion, workflow variable, test fixture, or scan log.
+
+Privately adjudicate fingerprint matches using the exact unmodified input, normalized
+match offset, and matched fingerprint. A reviewed collision is scoped to that occurrence.
+The scanner derives its key as SHA-256 of the UTF-8 string formed by joining the input
+SHA-256, decimal offset, and fingerprint SHA-256 with colons. Store reviewed keys as a
+JSON array outside the repository in `~/.config/disclosure/reviewed-occurrences.json`
+and in the trusted scanner secret `DISCLOSURE_REVIEWED_OCCURRENCES`. Changed input and
+additional occurrences require a fresh review. URL component checks always run in full.
 
 Private paths (`docs`, `logs`, `outputs`, `inputs`, tool caches, real environment files, key
 material, and history bundles) are blocked independently of `.gitignore`. Use generic source

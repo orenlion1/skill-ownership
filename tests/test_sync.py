@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/skill-ownership/scripts'))
 import sync  # noqa: E402
@@ -41,8 +42,44 @@ def digest_outside(root: Path) -> str:
     return digest.hexdigest()
 
 
+class PublishedReleaseTests(unittest.TestCase):
+    def test_release_needs_success_on_the_tag_and_exact_commit(self):
+        sha = 'a' * 40
+        success = dict(head_branch='0.1.7', head_sha=sha, conclusion='success')
+        for run, accepted in [(success, True), (dict(success, head_branch='main'), False),
+                              (dict(success, conclusion='failure'), False),
+                              (dict(success, head_sha='b' * 40), False)]:
+            responses = [{'default_branch': 'main'}, {'merge_base_commit': {'sha': sha}},
+                         {'workflow_runs': [run]}, {'workflow_runs': [run]}]
+            with self.subTest(run=run), mock.patch.object(
+                    subprocess, 'check_output', side_effect=list(map(json.dumps, responses))):
+                if accepted:
+                    sync.verify_publication('example/project', '0.1.7', sha)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'tag verification'):
+                        sync.verify_publication('example/project', '0.1.7', sha)
+
+    def test_drafts_and_prereleases_are_ineligible(self):
+        rows = [dict(tag_name=name, published_at=date, draft=draft, prerelease=pre)
+                for name, date, draft, pre in [('0.1.0', 'published', False, False),
+                                                ('0.2.0', None, True, False),
+                                                ('0.3.0', 'published', False, True)]]
+        with mock.patch.object(subprocess, 'check_output', return_value=json.dumps([rows])):
+            self.assertEqual(sync.published_tags(URL), {'0.1.0'})
+
+
 class SyncFixture(unittest.TestCase):
     def setUp(self):
+        original = sync.releases
+        refs = mock.patch.object(sync, 'releases', side_effect=lambda url: original(str(self.upstream)))
+        publications = mock.patch.object(sync, 'published_tags', return_value={'0.1.0', '0.2.0'})
+        verify = mock.patch.object(sync, 'verify_publication')
+        verify.start()
+        self.addCleanup(verify.stop)
+        refs.start()
+        publications.start()
+        self.addCleanup(refs.stop)
+        self.addCleanup(publications.stop)
         self.temp = Path(tempfile.mkdtemp(prefix='sync-fixture-'))
         self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
         self.upstream = self.temp / 'upstream'
@@ -203,6 +240,24 @@ class ApplyTests(SyncFixture):
         result = sync.apply(self.downstream, str(self.upstream), None)
         self.assertEqual(result['changed'], [])
         self.assertEqual((self.downstream / versioning.PIN_RELATIVE).read_bytes(), before)
+
+    def test_parent_directory_symlink_is_refused_before_writes(self):
+        outside = self.temp / 'saved-policy'
+        policy = self.downstream / 'policy'
+        policy.rename(outside)
+        policy.symlink_to(outside, target_is_directory=True)
+        previous = (outside / 'skill-ownership-pin.json').read_bytes()
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            sync.apply(self.downstream, str(self.upstream))
+        self.assertEqual((outside / 'skill-ownership-pin.json').read_bytes(), previous)
+
+    def test_invalid_canonical_url_is_refused_before_network(self):
+        root = self.temp / 'new'
+        with mock.patch.object(sync, 'published_tags') as discovery:
+            with self.assertRaisesRegex(ValueError, 'plain https URL'):
+                sync.apply(root, str(self.upstream), repository_url='https://' + 'user' + '@example.invalid/r')
+            discovery.assert_not_called()
+        self.assertFalse(root.exists())
 
     def test_symlinked_carried_directory_is_refused(self):
         real = self.temp / 'elsewhere'

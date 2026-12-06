@@ -195,6 +195,34 @@ class InstitutionalScanTests(unittest.TestCase):
         self.assertIn('institution-fingerprint', result.stdout)
         self.assertNotIn('SYNTHETIC', result.stdout + result.stderr)
 
+    def test_authoritative_identifier_file(self):
+        filename = Path(self.repo).parent / 'fixture-identifiers.txt'
+        filename.write_text('Synthetic Institution\nsynthetic institution\n')
+        self.addCleanup(filename.unlink, missing_ok=True)
+        self.write('README.md', 'Synthetic Institution')
+        self.commit()
+        result = self.scan('--require-private-fingerprints', '--identifiers-file', str(filename))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('institution-fingerprint', result.stdout)
+        self.assertNotIn('Synthetic Institution', result.stdout + result.stderr)
+
+    def test_private_review_is_bound_to_exact_input_and_occurrence(self):
+        import runpy
+        from unittest import mock
+        scanner = runpy.run_path(str(SCANNER))
+        fingerprint = hashlib.sha256(b'xyz').hexdigest()
+        text = 'axyz.'
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        review = hashlib.sha256(f'{digest}:1:{fingerprint}'.encode()).hexdigest()
+        env = {'DISCLOSURE_PRIVATE_FINGERPRINTS': json.dumps([dict(length=3, sha256=fingerprint)]),
+               'DISCLOSURE_REVIEWED_OCCURRENCES': json.dumps([review])}
+        with mock.patch.dict(os.environ, env):
+            policy = scanner['load_policy'](POLICY, require_private=True)
+        rules = scanner['content_rules']
+        self.assertFalse(rules(text, policy))
+        self.assertIn('institution-fingerprint', rules(text + '.', policy))
+        self.assertIn('institution-fingerprint', rules(text + text, policy))
+
     def test_required_private_fingerprints_fail_closed(self):
         self.write('note.md', 'Public text.\n')
         self.git('add', '.')
