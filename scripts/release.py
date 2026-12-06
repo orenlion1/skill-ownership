@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.parse import quote
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,11 @@ sys.path.insert(0, str(ROOT / 'skills/skill-ownership/scripts'))
 import versioning  # noqa: E402
 
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+REPOSITORY = 'orenlion1/skill-ownership'
+# The one sanctioned bypass: rulesets have no creator allowlist, so the release-tag creation
+# restriction admits the maintainer through its bypass list and GitHub records a bypass.
+TAG_CREATION_RULESET = 'Restrict release tag creation'
+ZERO_SHA = '0' * 40
 
 
 def version_tuple(value):
@@ -51,6 +57,47 @@ def check_tracked_outputs(root):
         raise ValueError('Local outputs must stay untracked: ' + ', '.join(forbidden))
 
 
+def gh_json(path):
+    return json.loads(subprocess.check_output(
+        ['gh', 'api', '--hostname', 'github.com', path], text=True))
+
+
+def sanctioned(evaluation):
+    source = evaluation.get('rule_source') or {}
+    return (evaluation.get('rule_type') == 'creation' and evaluation.get('enforcement') == 'active'
+            and source.get('type') == 'ruleset' and source.get('name') == TAG_CREATION_RULESET)
+
+
+def verify_tag_push(tag, tag_object, actor, fetch=gh_json):
+    """Require that the release tag's push bypassed nothing but the creation restriction."""
+    version_tuple(tag)
+    if not re.fullmatch(r'[0-9a-f]{40}', tag_object or ''):
+        raise ValueError('Expected the full SHA of the local annotated tag object')
+    ref = f'refs/tags/{tag}'
+    suites = [suite for suite in fetch(f'repos/{REPOSITORY}/rulesets/rule-suites?ref='
+                                       f'{quote(ref, safe="")}&per_page=100')
+              if suite.get('result') != 'fail']
+    if len(suites) != 1:
+        raise ValueError(f'Expected one accepted push of {ref}, found {len(suites)}')
+    suite = fetch(f'repos/{REPOSITORY}/rulesets/rule-suites/{int(suites[0]["id"])}')
+    if (suite.get('ref') != ref or suite.get('before_sha') != ZERO_SHA
+            or suite.get('after_sha') != tag_object):
+        raise ValueError(f'The accepted push of {ref} did not create this tag object')
+    if suite.get('actor_name') != actor:
+        raise ValueError(f'{ref} was pushed by {suite.get("actor_name")!r}, not {actor!r}')
+    evaluations = suite.get('rule_evaluations') or []
+    if not any(sanctioned(evaluation) for evaluation in evaluations):
+        raise ValueError(f'The {TAG_CREATION_RULESET!r} rule was not enforced on {ref}')
+    for evaluation in evaluations:
+        if evaluation.get('result') != 'pass' and not sanctioned(evaluation):
+            source = evaluation.get('rule_source') or {}
+            raise ValueError(f'{ref} bypassed an unsanctioned rule: {evaluation.get("rule_type")} '
+                             f'from {source.get("name") or source.get("type")}')
+    if suite.get('result') not in ('pass', 'bypass'):
+        raise ValueError(f'Unexpected rule result for {ref}: {suite.get("result")!r}')
+    return suite['result']
+
+
 def bump(root, target, check=False):
     current, package = validate(root)
     if version_tuple(target) <= version_tuple(current):
@@ -71,18 +118,33 @@ def main():
     parser.add_argument('--tag')
     parser.add_argument('--version')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--verify-tag-push', metavar='TAG',
+                        help='verify the pushed tag used only the sanctioned creation bypass')
     args = parser.parse_args()
-    if args.tag and args.version:
-        parser.error('--tag and --version cannot be combined')
+    if sum(map(bool, (args.tag, args.version, args.verify_tag_push))) > 1:
+        parser.error('--tag, --version, and --verify-tag-push cannot be combined')
     if args.check and not args.version:
         parser.error('--check requires --version')
     try:
+        if args.verify_tag_push:
+            tag = args.verify_tag_push
+            obj = subprocess.check_output(['git', 'rev-parse', '--verify', f'refs/tags/{tag}'],
+                                          cwd=ROOT, text=True).strip()
+            if subprocess.check_output(['git', 'cat-file', '-t', obj], cwd=ROOT,
+                                       text=True).strip() != 'tag':
+                raise ValueError(f'{tag} is not an annotated tag')
+            actor = gh_json('user')['login']
+            result = verify_tag_push(tag, obj, actor)
+            print(f'Verified tag push {tag} by {actor}: {result}, '
+                  f'only {TAG_CREATION_RULESET!r} bypassed' if result == 'bypass' else
+                  f'Verified tag push {tag} by {actor}: no rule bypassed')
+            return
         check_tracked_outputs(ROOT)
         if args.version:
             print(bump(ROOT, args.version, args.check))
         else:
             print('Validated release ' + validate(ROOT, args.tag)[0])
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         parser.exit(1, str(error) + '\n')
 
 

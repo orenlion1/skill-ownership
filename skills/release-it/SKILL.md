@@ -9,8 +9,8 @@ metadata:
 
 ## Overview
 
-Adapted from the investigation-skills release-it workflow and release contract, so both
-repositories release the same way. Use only for `orenlion1/skill-ownership`, verified from
+Adapted from investigation-skills' release-it workflow and contract, so both repositories
+release alike. Use only for `orenlion1/skill-ownership`, verified from
 the repository remote, with `VERSION`, `package.json`, `scripts/release.py`, and
 `VERSIONING.md` present.
 
@@ -30,16 +30,17 @@ checks and `--match-head-commit` bound to the reviewed head. Run the local
 `bash scripts/check-disclosure.sh` gate before uploading commits or tags.
 Reread checks and protection immediately before merge. Verify the merged revision,
 rerun gates there, and create one annotated tag on that exact synchronized main SHA.
-Require its remote peeled SHA and successful push-triggered Verify Release,
-Secret scan, and Institutional data checks
-to match before creating a draft GitHub Release.
+Require its remote peeled SHA, `release.py --verify-tag-push`, and successful
+push-triggered Verify Release, Secret scan, and Institutional data checks to match
+before creating a draft GitHub Release.
 
 Curate generated notes from actual changes, publish, then read back the exact tag,
 title, changelog link, body, publication timestamp, and non-draft/non-prerelease
 state. Report the PR, merge/tag SHAs, workflow URL, release URL, tests, and gaps.
-This repository ships source skills and checks; it has no plugin or package to install.
-Downstream repositories take a release with `sync`, which is theirs to run and review. Never publish to npm, force-push, bypass protection, move
-a tag, overwrite an existing release, or discard local artifacts to repair a failure.
+Downstream repositories take a release with `sync`, which is theirs to run and review.
+Never publish to npm, force-push, bypass protection beyond the contract's tag-creation
+exception, move a tag, overwrite an existing release, or discard local artifacts to repair
+a failure.
 
 Stop the affected release step on version drift, target conflicts, changed PR head,
 failed checks, blocked protection, mismatched tag/workflow SHA, or failed publication
@@ -67,5 +68,5 @@ never lower a gate or claim completion from a queued workflow or tag push alone.
 
 ## Verification
 
-- All [VERSIONING.md](../../VERSIONING.md) gates passed: version agreement, protected exact-head merge, annotated tag peeled-SHA match, successful exact-SHA release CI.
+- All [VERSIONING.md](../../VERSIONING.md) gates passed: version agreement, protected exact-head merge, annotated tag peeled-SHA match, verified tag push, successful exact-SHA release CI.
 - The published GitHub Release was read back and its notes, tag, and target SHA verified.
