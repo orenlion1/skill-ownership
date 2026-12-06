@@ -64,4 +64,4 @@ jobs:
         env:
           DISCLOSURE_REVIEWED_OCCURRENCES: ${{ secrets.DISCLOSURE_REVIEWED_OCCURRENCES }}
           DISCLOSURE_PRIVATE_FINGERPRINTS: ${{ secrets.DISCLOSURE_PRIVATE_FINGERPRINTS }}
-        run: python3 scripts/scan-institutional-data.py --require-private-fingerprints
+        run: python3 scripts/scan-institutional-data.py --require-private-fingerprints --summary-only

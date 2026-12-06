@@ -210,11 +210,11 @@ class InstitutionalScanTests(unittest.TestCase):
         import runpy
         from unittest import mock
         scanner = runpy.run_path(str(SCANNER))
-        fingerprint = hashlib.sha256(b'xyz').hexdigest()
-        text = 'axyz.'
+        fingerprint = hashlib.sha256(b'xyzzy').hexdigest()
+        text = 'axyzzy.'
         digest = hashlib.sha256(text.encode()).hexdigest()
         review = hashlib.sha256(f'{digest}:1:{fingerprint}'.encode()).hexdigest()
-        env = {'DISCLOSURE_PRIVATE_FINGERPRINTS': json.dumps([dict(length=3, sha256=fingerprint)]),
+        env = {'DISCLOSURE_PRIVATE_FINGERPRINTS': json.dumps([dict(length=5, sha256=fingerprint)]),
                'DISCLOSURE_REVIEWED_OCCURRENCES': json.dumps([review])}
         with mock.patch.dict(os.environ, env):
             policy = scanner['load_policy'](POLICY, require_private=True)
@@ -222,6 +222,61 @@ class InstitutionalScanTests(unittest.TestCase):
         self.assertFalse(rules(text, policy))
         self.assertIn('institution-fingerprint', rules(text + '.', policy))
         self.assertIn('institution-fingerprint', rules(text + text, policy))
+
+    def short_policy(self, *identifiers):
+        import runpy
+        from unittest import mock
+        scanner = runpy.run_path(str(SCANNER))
+        private = json.dumps([dict(length=len(i), sha256=hashlib.sha256(i.encode()).hexdigest())
+                              for i in identifiers])
+        with mock.patch.dict(os.environ, {'DISCLOSURE_PRIVATE_FINGERPRINTS': private,
+                                          'DISCLOSURE_REVIEWED_OCCURRENCES': '[]'}):
+            return scanner, scanner['load_policy'](POLICY, require_private=True)
+
+    def test_short_identifiers_match_whole_words_only(self):
+        scanner, policy = self.short_policy('qzx', 'qzxw')
+        rules = scanner['content_rules']
+        for text in ('aqzxb and Qzxwell', 'qzx9 x_qzxwz', 'unqzxed', 'qz x'):
+            with self.subTest(text=text):
+                self.assertNotIn('institution-fingerprint', rules(text, policy))
+        for text in ('see QZX today', 'Q.Z.X. said', 'q-z-x-w', 'path/qzx/x', 'x_qzx',
+                     '(Qzxw)', 'ＱＺＸ', 'https://docs.github.com/qzx'):
+            with self.subTest(text=text):
+                self.assertIn('institution-fingerprint', rules(text, policy))
+
+    def test_short_identifier_review_binds_to_the_word_offset(self):
+        scanner, policy = self.short_policy('qzx')
+        text = 'a. QZX'
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        fingerprint = hashlib.sha256(b'qzx').hexdigest()
+        policy['reviewed_occurrences'] = {
+            hashlib.sha256(f'{digest}:1:{fingerprint}'.encode()).hexdigest()}
+        rules = scanner['content_rules']
+        self.assertNotIn('institution-fingerprint', rules(text, policy))
+        self.assertIn('institution-fingerprint', rules(text + ' QZX', policy))
+
+    def test_summary_only_omits_rules_and_locations(self):
+        canonical = 'syntheticinstitution'
+        private = json.dumps([{
+            'length': len(canonical), 'sha256': hashlib.sha256(canonical.encode()).hexdigest()}])
+        self.write('note.md', 'Synthetic Institution and fixture@corp.example.com\n')
+        self.commit()
+        result = self.scan('--summary-only', private=private)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.strip(),
+                         'Disclosure blocked; rules, locations, values, and paths omitted.')
+        detailed = self.scan(private=private)
+        self.assertIn('rule=institution-fingerprint', detailed.stdout)
+        self.write('note.md', 'Public text.\n')
+        self.git('rm', '-q', '--cached', 'note.md')
+        clean = Path(self.temp.name) / 'clean'
+        self.git('init', '-q', str(clean), cwd=self.temp.name)
+        (clean / 'README.md').write_text('Public example.\n')
+        self.git('-c', 'user.name=F', '-c', 'user.email=f@example.invalid', 'add', '-A', cwd=clean)
+        self.git('-c', 'user.name=F', '-c', 'user.email=f@example.invalid',
+                 'commit', '-qm', 'Public fixture', cwd=clean)
+        passed = self.scan('--summary-only', repo=clean, private=private)
+        self.assertEqual(passed.returncode, 0, passed.stdout)
 
     def test_required_private_fingerprints_fail_closed(self):
         self.write('note.md', 'Public text.\n')

@@ -24,6 +24,11 @@ PUBLIC_STANDARDS = {'SHA-256', 'SHA-512', 'UTF-16', 'UTF-32', 'ISO-8601'}
 # Real institution fingerprints stay out of the public policy: a short, unsalted digest of a
 # guessable name confirms that guess. CI reads them from a secret; local runs from a file.
 PRIVATE_FINGERPRINTS = 'DISCLOSURE_PRIVATE_FINGERPRINTS'
+# A sliding window of four or fewer characters matches inside ordinary words. Short
+# identifiers (acronyms) match only as whole words or dotted/hyphenated letters: A.B.C.
+SHORT_IDENTIFIER = 4
+WORD = re.compile(r'[^\W_]+')
+SPELLED = re.compile(r'(?<![^\W_])[^\W_](?:[.-][^\W_])+(?![^\W_])')
 
 
 def normalize(text):
@@ -80,14 +85,40 @@ def load_policy(path, require_private=False):
     return policy
 
 
+def short_tokens(text):
+    """Whole-word candidates of at most SHORT_IDENTIFIER characters, with normalized offsets."""
+    spans = sorted({m.span() for pattern in (WORD, SPELLED) for m in pattern.finditer(text)})
+    tokens, offset, position = [], 0, 0
+    for start, end in spans:
+        offset += len(normalize(text[position:start]))
+        position = start
+        token = normalize(text[start:end])
+        if 0 < len(token) <= SHORT_IDENTIFIER:
+            tokens.append((offset, token))
+    return tokens
+
+
+def fingerprint_offsets(text, canonical, entry, short):
+    width = entry['length']
+    if width <= SHORT_IDENTIFIER:
+        return (i for i, token in short() if len(token) == width
+                and hashlib.sha256(token.encode()).hexdigest() == entry['sha256'])
+    return (i for i in range(len(canonical) - width + 1)
+            if hashlib.sha256(canonical[i:i + width].encode()).hexdigest() == entry['sha256'])
+
+
 def identifier_rules(text, policy, allow_reviews=False):
     rules = set()
     canonical = normalize(text)
+    cache = []
+
+    def short():
+        if not cache:
+            cache.append(short_tokens(text))
+        return cache[0]
+
     for entry in policy['blocked_fingerprints']:
-        width = entry['length']
-        for i in range(len(canonical) - width + 1):
-            if hashlib.sha256(canonical[i:i + width].encode()).hexdigest() != entry['sha256']:
-                continue
+        for i in fingerprint_offsets(text, canonical, entry, short):
             # Bind each adjudication to the exact input, normalized offset, and identifier.
             # URL components get independent scans; never apply a review to a component.
             if allow_reviews and policy['reviewed_occurrences']:
@@ -134,7 +165,8 @@ def content_rules(text, policy):
 
 
 class Scanner:
-    def __init__(self, repository, policy):
+    def __init__(self, repository, policy, summary_only=False):
+        self.summary_only = summary_only
         self.repository = repository
         self.policy = policy
         self.seen_content = set()
@@ -235,7 +267,11 @@ class Scanner:
                         self.report('noncommit-ref', oid)
                 elif kind != 'commit':
                     self.report('noncommit-ref', oid)
-        for rule, identity in sorted(self.failures):
+        if self.failures and self.summary_only:
+            # Untrusted contributors can choose object IDs and observe public logs: rules,
+            # counts, and locations would tell them which guessed identifier matched.
+            print('Disclosure blocked; rules, locations, values, and paths omitted.')
+        for rule, identity in sorted(self.failures) if not self.summary_only else ():
             print(f'Disclosure blocked: rule={rule} location={identity}; values and paths omitted')
         if not self.failures:
             print('Institutional data scan passed (values and paths are never logged).')
@@ -259,12 +295,15 @@ def main():
     parser.add_argument('--require-private-fingerprints', action='store_true',
                         help=f'Fail closed unless {PRIVATE_FINGERPRINTS} supplies fingerprints')
     parser.add_argument('--identifiers-file', type=Path, help='private identifier list, one per line')
+    parser.add_argument('--summary-only', action='store_true',
+                        help='report only pass or fail; for logs that untrusted contributors can read')
     args = parser.parse_args()
     try:
         if args.identifiers_file:
             os.environ[PRIVATE_FINGERPRINTS] = json.dumps(fingerprints_from_file(args.identifiers_file))
         return Scanner(args.repository, load_policy(
-            args.policy, args.require_private_fingerprints)).scan(args.staged)
+            args.policy, args.require_private_fingerprints),
+            summary_only=args.summary_only).scan(args.staged)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
         print('Disclosure scan could not complete: verify Git, complete history, index, and policy; details omitted.',
               file=sys.stderr)

@@ -30,7 +30,9 @@ EXIT_DRIFT = 4
 
 
 def _git(*args: str, cwd: Path | None = None) -> str:
-    environment = dict(os.environ, GIT_TERMINAL_PROMPT='0')
+    # Upstream sources are operator input: allow only local and HTTPS transports, never
+    # command-running ones such as ext:: or ssh with a crafted host.
+    environment = dict(os.environ, GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='file:https')
     result = subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True,
                             env=environment)
     if result.returncode:
@@ -45,7 +47,7 @@ def version_key(version: str) -> tuple[int, ...]:
 def releases(source: str) -> dict[str, str]:
     """Release tags of the upstream, each mapped to the commit it names."""
     found: dict[str, str] = {}
-    for line in _git('ls-remote', '--tags', source).splitlines():
+    for line in _git('ls-remote', '--tags', '--', source).splitlines():
         sha, _, ref = line.partition('\t')
         match = RELEASE_TAG.fullmatch(ref)
         if match and (match.group(2) or match.group(1) not in found):
@@ -142,6 +144,8 @@ class Upstream:
     """A throwaway local mirror of the release tags, outside the target repository."""
 
     def __init__(self, source: str, canonical: str):
+        if not isinstance(source, str) or not source or source.startswith('-'):
+            raise ValueError('upstream source must be a repository URL or path, not an option')
         self.source = source
         self.project = github_project(canonical)
         approved = published_tags(canonical)
@@ -164,7 +168,7 @@ class Upstream:
     def fetch(self, version: str) -> None:
         if version not in self.releases:
             raise ValueError(f'no release {version} at {self.source}')
-        _git('fetch', '--quiet', '--depth', '1', self.source,
+        _git('fetch', '--quiet', '--depth', '1', '--', self.source,
              f'+refs/tags/{version}:refs/tags/{version}', cwd=self.directory)
 
     def files(self, version: str) -> dict[str, tuple[bytes, bool]]:

@@ -40,6 +40,8 @@ model usage, so it never belongs in a required check. `--runner-dir` substitutes
 
 Live model execution requires Docker and an operator-reviewed Linux image containing Node,
 Git and the Claude CLI. Set SKILL_EVAL_IMAGE to its image name with an immutable digest.
-Supply a dedicated, spending-limited ANTHROPIC_API_KEY. The container receives the staged
-catalog read-only, temporary storage and a writable results directory. The deterministic
+Supply a dedicated, spending-limited ANTHROPIC_API_KEY, never a personal or organization
+key: the container has network access to reach the model, and an evaluated skill can carry
+injected instructions, so treat the key as exposed to that content. The container receives
+the staged catalog read-only, temporary storage and a writable results directory. The deterministic
 test stub runs locally after its digest is verified.

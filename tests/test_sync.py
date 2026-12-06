@@ -68,6 +68,23 @@ class PublishedReleaseTests(unittest.TestCase):
             self.assertEqual(sync.published_tags(URL), {'0.1.0'})
 
 
+class UpstreamSourceTests(unittest.TestCase):
+    def test_option_like_source_is_refused_before_any_git_call(self):
+        with mock.patch.object(sync, '_git') as run, \
+                mock.patch.object(sync, 'published_tags') as published:
+            for source in ('--upload-pack=touch /nonexistent', '-c', ''):
+                with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'not an option'):
+                    sync.Upstream(source, URL)
+        run.assert_not_called()
+        published.assert_not_called()
+
+    def test_only_local_and_https_transports_are_allowed(self):
+        for source in ('ssh://example.invalid/skill-ownership', 'ext::sh -c true',
+                       'git://example.invalid/skill-ownership'):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'not allowed'):
+                sync.releases(source)
+
+
 class SyncFixture(unittest.TestCase):
     def setUp(self):
         original = sync.releases
