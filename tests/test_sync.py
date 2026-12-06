@@ -258,6 +258,38 @@ class ApplyTests(SyncFixture):
         self.assertEqual(result['changed'], [])
         self.assertEqual((self.downstream / versioning.PIN_RELATIVE).read_bytes(), before)
 
+    def fail_pin_write(self):
+        replace = sync.os.replace
+        pin_name = Path(versioning.PIN_RELATIVE).name
+
+        def replace_unless_pin(source, target, **kwargs):
+            if Path(target).name == pin_name:
+                raise OSError('pin write failed')
+            replace(source, target, **kwargs)
+        return mock.patch.object(sync.os, 'replace', side_effect=replace_unless_pin)
+
+    def test_failed_pin_write_restores_the_carried_copy_and_pin(self):
+        carried = self.downstream / CARRIED
+        before = {p.relative_to(carried).as_posix(): (p.read_bytes(), p.stat().st_mode)
+                  for p in carried.rglob('*') if p.is_file()}
+        pin_before = (self.downstream / versioning.PIN_RELATIVE).read_bytes()
+        with self.fail_pin_write(), self.assertRaisesRegex(OSError, 'pin write failed'):
+            sync.apply(self.downstream, str(self.upstream))
+        after = {p.relative_to(carried).as_posix(): (p.read_bytes(), p.stat().st_mode)
+                 for p in carried.rglob('*') if p.is_file()}
+        self.assertEqual(after, before)
+        self.assertFalse((carried / 'scripts/new.py').exists())
+        self.assertEqual((self.downstream / versioning.PIN_RELATIVE).read_bytes(), pin_before)
+
+    def test_failed_first_adoption_leaves_no_carried_copy_or_pin(self):
+        fresh = self.temp / 'fresh'
+        (fresh / 'policy').mkdir(parents=True)
+        with self.fail_pin_write(), self.assertRaisesRegex(OSError, 'pin write failed'):
+            sync.apply(fresh, str(self.upstream), repository_url=URL)
+        carried = fresh / CARRIED
+        self.assertEqual([p for p in carried.rglob('*') if p.is_file()] if carried.exists() else [], [])
+        self.assertFalse((fresh / versioning.PIN_RELATIVE).exists())
+
     def test_parent_directory_symlink_is_refused_before_writes(self):
         outside = self.temp / 'saved-policy'
         policy = self.downstream / 'policy'
