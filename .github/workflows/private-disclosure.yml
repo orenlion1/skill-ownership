@@ -10,6 +10,9 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Fork pull requests run only after a maintainer approves the fork environment: without
+    # that gate, anyone could submit guessed names and read the result from public logs.
+    environment: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'private-disclosure-internal' || 'private-disclosure-fork' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,7 +36,7 @@ jobs:
         env:
           DISCLOSURE_REVIEWED_OCCURRENCES: ${{ secrets.DISCLOSURE_REVIEWED_OCCURRENCES }}
           DISCLOSURE_PRIVATE_FINGERPRINTS: ${{ secrets.DISCLOSURE_PRIVATE_FINGERPRINTS }}
-        run: python3 -I scripts/scan-institutional-data.py --repository "$RUNNER_TEMP/candidate.git" --require-private-fingerprints
+        run: python3 -I scripts/scan-institutional-data.py --repository "$RUNNER_TEMP/candidate.git" --require-private-fingerprints --summary-only
       - name: Record success on the scanned merge commit
         env:
           GH_TOKEN: ${{ github.token }}

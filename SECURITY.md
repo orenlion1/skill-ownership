@@ -69,14 +69,21 @@ not approve other addresses at its domain.
 
 Institution fingerprints use SHA-256 of NFKC-normalized, case-folded ASCII letters/digits,
 plus the normalized length. The scanner hashes sliding windows, detecting names embedded in
-domains, longer identifiers, or punctuation-separated text. Fingerprints avoid committing the
+domains, longer identifiers, or punctuation-separated text. Identifiers of four or fewer
+normalized characters match only as whole words or as dotted or hyphenated letters
+(`A.B.C`); a short window would otherwise match inside ordinary words. Fingerprints avoid committing the
 literal names; they do not hide easily guessed names from dictionary attacks, so real
 fingerprints are never committed. The public policy holds only a placeholder. The scanner adds
 a JSON list of `{"length", "sha256"}` entries from `DISCLOSURE_PRIVATE_FINGERPRINTS`: CI
 uses the protected base's scanner on the candidate merge commit in a separate
 `pull_request_target` workflow. It fetches candidate Git objects into a bare repository.
 Require the GitHub Actions **scan** check from **Trusted private disclosure** on main.
-Its job checks the candidate and records a separate status on the merge commit.
+Its job checks the candidate and records a separate status on the merge commit. Same-repository
+pull requests use the `private-disclosure-internal` environment; fork pull requests use
+`private-disclosure-fork`, which requires maintainer approval before the job can read the
+secrets. Without that gate, anyone could submit guessed names and learn from public logs
+which ones match. Trusted CI scans run with `--summary-only`, which reports only pass or fail
+with no rules, counts, or locations; reproduce a failure locally for its details.
 Main and release-tag pushes also run the private scan; `scripts/check-disclosure.sh`
 uses the private one-identifier-per-line file at `~/private/identifiers.txt` or
 `DISCLOSURE_IDENTIFIERS_FILE`. With no identifier file it reads digests from

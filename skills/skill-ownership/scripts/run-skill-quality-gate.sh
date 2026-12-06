@@ -161,12 +161,12 @@ if [[ -n $harness_dir ]]; then
   fi
   mkdir -p "$harness_work"
   git -C "$harness_work" init -q
-  git -C "$harness_work" fetch -q --depth 1 "$harness_dir" "$harness_revision"
+  git -C "$harness_work" fetch -q --depth 1 -- "$harness_dir" "$harness_revision"
   git -C "$harness_work" checkout -q --detach FETCH_HEAD
 else
   git init --quiet "$harness_work"
   git -C "$harness_work" remote add origin "$harness_repository"
-  git -C "$harness_work" fetch --quiet --depth 1 origin "$harness_revision"
+  git -C "$harness_work" fetch --quiet --depth 1 -- origin "$harness_revision"
   git -C "$harness_work" checkout --quiet --detach FETCH_HEAD
 fi
 resolved_revision=$(git -C "$harness_work" rev-parse HEAD)

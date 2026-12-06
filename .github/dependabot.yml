@@ -1,0 +1,10 @@
+# Keep SHA-pinned actions current; security updates alone only follow advisories.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
