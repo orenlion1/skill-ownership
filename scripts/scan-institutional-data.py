@@ -24,6 +24,10 @@ PUBLIC_STANDARDS = {'SHA-256', 'SHA-512', 'UTF-16', 'UTF-32', 'ISO-8601'}
 # Real institution fingerprints stay out of the public policy: a short, unsalted digest of a
 # guessable name confirms that guess. CI reads them from a secret; local runs from a file.
 PRIVATE_FINGERPRINTS = 'DISCLOSURE_PRIVATE_FINGERPRINTS'
+# Rules whose approvals live in the policy's public allowlists. A trusted scan applies the
+# base branch's policy to a candidate, so it cannot honor an approval the candidate adds;
+# the candidate's own scan enforces these rules under code-owner review of the policy.
+ALLOWLIST_RULES = {'email', 'unreviewed-host', 'unreviewed-binary'}
 # A sliding window of four or fewer characters matches inside ordinary words. Short
 # identifiers (acronyms) match only as whole words or dotted/hyphenated letters: A.B.C.
 SHORT_IDENTIFIER = 4
@@ -165,8 +169,9 @@ def content_rules(text, policy):
 
 
 class Scanner:
-    def __init__(self, repository, policy, summary_only=False):
+    def __init__(self, repository, policy, summary_only=False, skip_allowlist_rules=False):
         self.summary_only = summary_only
+        self.skip_allowlist_rules = skip_allowlist_rules
         self.repository = repository
         self.policy = policy
         self.seen_content = set()
@@ -186,6 +191,8 @@ class Scanner:
                                        env=environment)
 
     def report(self, rule, identity):
+        if self.skip_allowlist_rules and rule in ALLOWLIST_RULES:
+            return
         # Paths and refs can themselves contain sensitive values or workflow commands.
         self.failures.add((rule, hashlib.sha256(identity.encode()).hexdigest()[:16]))
 
@@ -295,6 +302,9 @@ def main():
     parser.add_argument('--require-private-fingerprints', action='store_true',
                         help=f'Fail closed unless {PRIVATE_FINGERPRINTS} supplies fingerprints')
     parser.add_argument('--identifiers-file', type=Path, help='private identifier list, one per line')
+    parser.add_argument('--skip-allowlist-rules', action='store_true',
+                        help='omit rules approved by the public allowlists; for trusted scans '
+                             'that apply the base policy to a candidate')
     parser.add_argument('--summary-only', action='store_true',
                         help='report only pass or fail; for logs that untrusted contributors can read')
     args = parser.parse_args()
@@ -303,7 +313,8 @@ def main():
             os.environ[PRIVATE_FINGERPRINTS] = json.dumps(fingerprints_from_file(args.identifiers_file))
         return Scanner(args.repository, load_policy(
             args.policy, args.require_private_fingerprints),
-            summary_only=args.summary_only).scan(args.staged)
+            summary_only=args.summary_only,
+            skip_allowlist_rules=args.skip_allowlist_rules).scan(args.staged)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
         print('Disclosure scan could not complete: verify Git, complete history, index, and policy; details omitted.',
               file=sys.stderr)

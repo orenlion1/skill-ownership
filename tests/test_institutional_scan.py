@@ -278,6 +278,27 @@ class InstitutionalScanTests(unittest.TestCase):
         passed = self.scan('--summary-only', repo=clean, private=private)
         self.assertEqual(passed.returncode, 0, passed.stdout)
 
+    def test_skip_allowlist_rules_keeps_fingerprint_and_static_rules(self):
+        canonical = 'syntheticinstitution'
+        private = json.dumps([{
+            'length': len(canonical), 'sha256': hashlib.sha256(canonical.encode()).hexdigest()}])
+        domain = 'fixture-corp' + '.' + 'com'  # unreviewed; assembled so no literal is committed
+        cases = [('allowlist', 'email.md', 'Contact someone' + '@' + domain + ' today.\n', 0),
+                 ('allowlist', 'host.md', 'See https:' + '//' + domain + '/page today.\n', 0),
+                 ('allowlist', 'image.bin', b'\x89PNG\x00unreviewed', 0),
+                 ('static', 'names.md', 'Synthetic Institution\n', 1),
+                 ('static', 'ids.md', 'Account ' + '123456' + '789012\n', 1),
+                 ('static', 'logs/run.txt', 'Public text.\n', 1)]
+        for kind, path, content, skipped_result in cases:
+            with self.subTest(path=path):
+                self.write(path, content)
+                self.git('add', '-f', path)
+                self.assertEqual(self.scan('--staged', private=private).returncode, 1)
+                result = self.scan('--staged', '--skip-allowlist-rules', private=private)
+                self.assertEqual(result.returncode, skipped_result, result.stdout)
+                self.git('rm', '-q', '--cached', path)
+                (self.repo / path).unlink()
+
     def test_required_private_fingerprints_fail_closed(self):
         self.write('note.md', 'Public text.\n')
         self.git('add', '.')

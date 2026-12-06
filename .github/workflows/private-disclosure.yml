@@ -36,7 +36,7 @@ jobs:
         env:
           DISCLOSURE_REVIEWED_OCCURRENCES: ${{ secrets.DISCLOSURE_REVIEWED_OCCURRENCES }}
           DISCLOSURE_PRIVATE_FINGERPRINTS: ${{ secrets.DISCLOSURE_PRIVATE_FINGERPRINTS }}
-        run: python3 -I scripts/scan-institutional-data.py --repository "$RUNNER_TEMP/candidate.git" --require-private-fingerprints --summary-only
+        run: python3 -I scripts/scan-institutional-data.py --repository "$RUNNER_TEMP/candidate.git" --require-private-fingerprints --skip-allowlist-rules --summary-only
       - name: Record success on the scanned merge commit
         env:
           GH_TOKEN: ${{ github.token }}

@@ -83,7 +83,12 @@ pull requests use the `private-disclosure-internal` environment; fork pull reque
 `private-disclosure-fork`, which requires maintainer approval before the job can read the
 secrets. Without that gate, anyone could submit guessed names and learn from public logs
 which ones match. Trusted CI scans run with `--summary-only`, which reports only pass or fail
-with no rules, counts, or locations; reproduce a failure locally for its details.
+with no rules, counts, or locations; reproduce a failure locally for its details. The
+trusted pull request scan also runs with `--skip-allowlist-rules`: it applies the base
+branch's policy, which cannot know approvals a candidate adds, so it omits the email,
+URL-host, and binary-approval rules. Those rules are enforced by **Institutional data**
+against the candidate's own policy, whose changes require code-owner review. Every other
+rule, including institution fingerprints, still runs against the base policy.
 Main and release-tag pushes also run the private scan; `scripts/check-disclosure.sh`
 uses the private one-identifier-per-line file at `~/private/identifiers.txt` or
 `DISCLOSURE_IDENTIFIERS_FILE`. With no identifier file it reads digests from
