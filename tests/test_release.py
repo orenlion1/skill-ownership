@@ -101,3 +101,86 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.check_tracked_outputs(self.root)
         self.assertEqual('private investigation inquiry', path.read_text())
+
+
+class TagPushVerificationTest(unittest.TestCase):
+    """The tag push may bypass only the release-tag creation restriction."""
+    TAG = '0.1.9'
+    OBJECT = '4' * 40
+
+    def evaluation(self, rule_type, name, result='pass'):
+        source = ({'type': 'secret_scanning'} if name is None
+                  else {'id': 1, 'name': name, 'type': 'ruleset'})
+        return {'enforcement': 'active', 'result': result, 'rule_source': source,
+                'rule_type': rule_type}
+
+    def suite(self, **changes):
+        suite = {'id': 7, 'ref': 'refs/tags/0.1.9', 'before_sha': '0' * 40,
+                 'after_sha': self.OBJECT, 'actor_name': 'maintainer', 'result': 'bypass',
+                 'rule_evaluations': [
+                     self.evaluation('secret_scanning', None),
+                     self.evaluation('update', 'Immutable release tags'),
+                     self.evaluation('deletion', 'Immutable release tags'),
+                     self.evaluation('creation', release.TAG_CREATION_RULESET, 'fail')]}
+        suite.update(changes)
+        return suite
+
+    def verify(self, suite, listing=None, actor='maintainer'):
+        listing = listing if listing is not None else [{'id': 7, 'result': suite['result']}]
+        responses = {}
+
+        def fetch(path):
+            self.assertTrue(path.startswith(f'repos/{release.REPOSITORY}/rulesets/rule-suites'))
+            if '?ref=refs%2Ftags%2F0.1.9' in path:
+                return listing
+            responses[path] = True
+            return suite
+        return release.verify_tag_push(self.TAG, self.OBJECT, actor, fetch=fetch)
+
+    def test_sanctioned_creation_bypass_is_accepted(self):
+        self.assertEqual(self.verify(self.suite()), 'bypass')
+        # An earlier rejected attempt does not count as a second accepted push.
+        self.assertEqual(self.verify(self.suite(), [{'id': 3, 'result': 'fail'},
+                                                    {'id': 7, 'result': 'bypass'}]), 'bypass')
+
+    def test_any_other_bypassed_rule_stops_the_release(self):
+        for rule_type, name in (('update', 'Immutable release tags'),
+                                ('deletion', 'Immutable release tags'),
+                                ('secret_scanning', None),
+                                ('creation', 'Some other ruleset')):
+            with self.subTest(rule=rule_type, source=name):
+                suite = self.suite()
+                suite['rule_evaluations'].append(self.evaluation(rule_type, name, 'fail'))
+                with self.assertRaisesRegex(ValueError, 'unsanctioned rule'):
+                    self.verify(suite)
+
+    def test_missing_or_disabled_creation_restriction_stops_the_release(self):
+        evaluations = self.suite()['rule_evaluations'][:3]
+        disabled = dict(self.evaluation('creation', release.TAG_CREATION_RULESET, 'fail'),
+                        enforcement='evaluate')
+        for suite in (self.suite(result='pass', rule_evaluations=evaluations),
+                      self.suite(rule_evaluations=evaluations + [disabled])):
+            with self.subTest(suite=suite['rule_evaluations'][-1]['rule_type']):
+                with self.assertRaisesRegex(ValueError, 'was not enforced'):
+                    self.verify(suite)
+
+    def test_push_must_create_this_tag_object_by_the_expected_actor(self):
+        for changes, message in (({'after_sha': '5' * 40}, 'did not create this tag object'),
+                                 ({'before_sha': '6' * 40}, 'did not create this tag object'),
+                                 ({'ref': 'refs/tags/0.1.8'}, 'did not create this tag object'),
+                                 ({'actor_name': 'someone-else'}, 'pushed by')):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, message):
+                self.verify(self.suite(**changes))
+
+    def test_listing_needs_exactly_one_accepted_push(self):
+        for listing in ([], [{'id': 7, 'result': 'bypass'}, {'id': 8, 'result': 'pass'}]):
+            with self.subTest(count=len(listing)), \
+                    self.assertRaisesRegex(ValueError, 'one accepted push'):
+                self.verify(self.suite(), listing)
+
+    def test_invalid_inputs_are_rejected_before_any_request(self):
+        def fetch(path):
+            raise AssertionError('no request expected')
+        for tag, obj in (('v0.1.9', self.OBJECT), ('0.1.9', 'abc')):
+            with self.subTest(tag=tag, obj=obj), self.assertRaises(ValueError):
+                release.verify_tag_push(tag, obj, 'maintainer', fetch=fetch)
