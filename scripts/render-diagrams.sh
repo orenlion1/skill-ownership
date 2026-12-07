@@ -13,25 +13,45 @@ refuse_symlink() {
   [[ ! -L "$1" ]] || { printf 'Refusing symlink: %s\n' "${1#"$repository_root/"}" >&2; exit 1; }
 }
 
-for name in skill-ownership-overview skill-ownership-routing; do
+# Sources are written in the light palette. Each light color maps to one dark color, so the
+# dark render substitutes them and the adaptive SVG can swap them with one CSS rule each.
+dark_colors='{"#ffffff": "#0f172a", "#0f172a": "#f1f5f9", "#f8fafc": "#1e293b",
+  "#94a3b8": "#64748b", "#fffbeb": "#1c1408", "#fef3c7": "#3a2a08", "#fde68a": "#5a3e06",
+  "#d97706": "#f59e0b", "#b45309": "#fbbf24", "#92400e": "#fcd34d", "#eff6ff": "#0b1730",
+  "#dbeafe": "#132f5c", "#bfdbfe": "#1e3a8a", "#2563eb": "#60a5fa", "#1e40af": "#93c5fd"}'
+dark_source="$(mktemp)"
+trap 'rm -f "$dark_source"' EXIT
+
+for name in skill-ownership-before-after skill-ownership-life-of-a-fix; do
   source_path="$diagrams/DIAGRAM-$name.dot"
   refuse_symlink "$source_path"
   test -f "$source_path" || { printf 'Missing diagram source: %s\n' "$source_path" >&2; exit 1; }
 
   for theme in light dark; do
     if [[ "$theme" == light ]]; then
-      palette=(-Gbgcolor='#ffffff' -Gfontcolor='#0f172a' -Gfillcolor='#fffde7' -Gcolor='#aaaa33'
-        -Nfontcolor='#0f172a' -Nfillcolor='#ECECFF' -Ncolor='#9370DB'
-        -Ecolor='#64748b' -Efontcolor='#075985')
+      palette=(-Gbgcolor='#ffffff' -Gfontcolor='#0f172a' -Nfontcolor='#0f172a')
+      theme_source="$source_path"
     else
-      palette=(-Gbgcolor='#0f172a' -Gfontcolor='#f1f5f9' -Gfillcolor='#374151' -Gcolor='#9ca3af'
-        -Nfontcolor='#f1f5f9' -Nfillcolor='#1e293b' -Ncolor='#a5b4fc'
-        -Ecolor='#94a3b8' -Efontcolor='#a5f3fc')
+      palette=(-Gbgcolor='#0f172a' -Gfontcolor='#f1f5f9' -Nfontcolor='#f1f5f9')
+      python3 - "$source_path" "$dark_source" "$dark_colors" <<'PY'
+import json
+import re
+import sys
+
+colors = json.loads(sys.argv[3])
+text = open(sys.argv[1], encoding="utf-8").read()
+unmapped = sorted(set(re.findall(r'#[0-9a-fA-F]{6}', text)) - set(colors))
+if unmapped:
+    raise SystemExit(f"No dark color for {', '.join(unmapped)}")
+open(sys.argv[2], "w", encoding="utf-8").write(
+    re.sub(r'#[0-9a-fA-F]{6}', lambda match: colors[match.group(0).lower()], text))
+PY
+      theme_source="$dark_source"
     fi
     for format in svg png; do
       output_path="$diagrams/DIAGRAM-$name-$theme.$format"
       refuse_symlink "$output_path"
-      dot -Gdpi=144 "${palette[@]}" -T"$format" -o "$output_path" "$source_path"
+      dot -Gdpi=144 "${palette[@]}" -T"$format" -o "$output_path" "$theme_source"
       printf 'Rendered %s\n' "${output_path#"$repository_root/"}"
     done
   done

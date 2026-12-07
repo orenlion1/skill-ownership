@@ -52,6 +52,18 @@
     ],
     "diagrams/DIAGRAM-skill-ownership-routing-dark.png": [
       "f65c6d82a6d8a6756116e7d363a1cedf16cde1ca0d4197c37a454e1bf0891b02"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-before-after-light.png": [
+      "b677c47da452969ef4a08ea14a022ce5add70feb3387bda171229cd9e6dd55f2"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-before-after-dark.png": [
+      "fe70fb9792120221dfbc6c92c2b648f8576f101b9edfbd1f1c39d056daeadfcc"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-life-of-a-fix-light.png": [
+      "e9750b673a2fec542fe8af4ee0eee328b444eeb4e6e8743d0e85117eadc8753d"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-life-of-a-fix-dark.png": [
+      "bcc4e9293347ab5eaa51c0c505ec4c1ec1f84f9349265c515c2e6d46c404734d"
     ]
   }
 }
