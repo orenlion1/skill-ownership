@@ -29,7 +29,9 @@ improved skill reaches other repositories as a versioned release, not a copy. It
 [production investigations](https://github.com/orenlion1/investigation-skills).
 
 This repository is the upstream: the clause, the checks that enforce it, and the skill that
-adopts, audits, and syncs it. It passes its own checks.
+adopts and audits it. It passes its own checks, and ships as a
+[Skill Sync](https://github.com/orenlion1/skill-sync) package that downstream repositories
+carry and update.
 
 ## Getting started
 
@@ -37,16 +39,19 @@ You need:
 
 - A coding agent that reads AGENTS.md or CLAUDE.md, such as Claude Code or Codex.
 - Python 3.10+, Git, and the GitHub CLI signed in (`gh auth status`).
+- [Skill Sync](https://github.com/orenlion1/skill-sync#quick-start) carried in the target
+  repository; its quick start installs it.
 - A clean working tree in the target repository.
 
 Paste each request into the agent from the repository root, in order. The agent runs the
 commands in the [skill](skills/skill-ownership/SKILL.md); nothing is committed for you.
 
-**1. Adopt or update.** Copies `skills/skill-ownership/` from the latest release and pins it
-in `policy/skill-ownership-pin.json`.
+**1. Adopt or update.** Skill Sync copies `skills/skill-ownership/` from the latest verified
+release and locks it in `policy/skill-sync/skill-ownership.json`. A repository still holding
+the retired `policy/skill-ownership-pin.json` migrates in the same request.
 
 ```text
-Adopt skill ownership from https://github.com/orenlion1/skill-ownership, or update the carried copy to the latest release if it already exists.
+Use skill-sync to adopt skill-ownership from https://github.com/orenlion1/skill-ownership, or update the carried copy to the latest release if it already exists. Migrate a legacy skill-ownership pin if one exists. Do not commit the changes.
 ```
 
 **2. Route.** Adds the skill to the routing table of both root files, creating them with the
@@ -76,7 +81,7 @@ Run the skill ownership checks, then add them to CI.
 ```
 
 Rerun step 1 when a release is announced. Details:
-[Adopt](skills/skill-ownership/SKILL.md#adopt), [Sync](skills/skill-ownership/SKILL.md#sync),
+[Adopt](skills/skill-ownership/SKILL.md#adopt), [Carry](skills/skill-ownership/SKILL.md#carry),
 [Audit](skills/skill-ownership/SKILL.md#audit),
 [Refactor](skills/skill-ownership/SKILL.md#refactor),
 [Checks](skills/skill-ownership/SKILL.md#checks).
@@ -92,7 +97,7 @@ Rerun step 1 when a release is announced. Details:
 | A coverage ratchet | A skill grows only through a recorded size baseline; a rewrite keeps every command, flag, path, and bound | [Token budgets](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#token-budgets) |
 | Single source of truth | Detail lives in references; a rule stated in both a skill and its references fails, and every link must resolve | [Progressive disclosure patterns](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#progressive-disclosure-patterns) |
 | A linter | One standard-library entry point runs every check, one line each, so the agent fixes and reruns | [Implement feedback loops](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#implement-feedback-loops) |
-| A dependency and its lockfile | The carried skill and its pin file, kept current by sync | — |
+| A dependency and its lockfile | The carried skill and its Skill Sync lock, kept current by Skill Sync | — |
 
 Names over 64 characters or containing reserved words fail validation; gerunds, noun
 phrases, and action names are all valid.
@@ -111,6 +116,7 @@ sections are classified.
 | Path | Purpose |
 | --- | --- |
 | [skills/skill-ownership/](skills/skill-ownership/) | The skill and everything a downstream repository carries |
+| [skill-sync-catalog.json](skill-sync-catalog.json) | The Skill Sync catalog that publishes the package |
 | [scripts/](scripts/) | Repository-only checks, release metadata, and disclosure scans |
 | [skill_evals/](skill_evals/) | Eval cases, one per skill |
 | [policy/](policy/) | This repository's own policy files |

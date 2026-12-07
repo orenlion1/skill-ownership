@@ -31,5 +31,6 @@ jobs:
           diff -r --exclude=__pycache__ skills "$archive_dir/skills"
           diff -r policy "$archive_dir/policy"
           cmp LICENSE "$archive_dir/LICENSE"
+          cmp skill-sync-catalog.json "$archive_dir/skill-sync-catalog.json"
           cmp VERSION "$archive_dir/VERSION"
           cmp package.json "$archive_dir/package.json"

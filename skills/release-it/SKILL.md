@@ -37,7 +37,7 @@ before creating a draft GitHub Release.
 Curate generated notes from actual changes, publish, then read back the exact tag,
 title, changelog link, body, publication timestamp, and non-draft/non-prerelease
 state. Report the PR, merge/tag SHAs, workflow URL, release URL, tests, and gaps.
-Downstream repositories take a release with `sync`, which is theirs to run and review.
+Downstream repositories take a release with Skill Sync, which is theirs to run and review.
 Never publish to npm, force-push, bypass protection beyond the contract's tag-creation
 exception, move a tag, overwrite an existing release, or discard local artifacts to repair
 a failure.

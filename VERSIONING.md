@@ -9,10 +9,12 @@ Every skill declares the same value as a single quoted `metadata.version` in its
 skill's `metadata.version`, and (when given) the tag agree, and its bumper changes them
 together. `ownership.py check --upstream` runs the same agreement inside `scripts/check.sh`.
 
-A downstream repository carries `skills/skill-ownership/` and records the release it took
-in `policy/skill-ownership-pin.json`: upstream repository, the release's commit, and its
-version. The carried frontmatter holds the version only. `ownership.py sync` reports
-whether a copy is behind and applies a release; `release-it` is not carried downstream.
+`skill-sync-catalog.json` publishes `skills/skill-ownership/` as the only Skill Sync package;
+its `LICENSE` must equal the root `LICENSE`. A downstream repository carries the package with
+Skill Sync, which records the release, commit and file checksums in
+`policy/skill-sync/skill-ownership.json`. The carried frontmatter holds the version only.
+Skill Sync adopts a release only after its `Verify Release` and `Security` tag runs succeed;
+`release-it` is not carried downstream.
 
 ## Dependencies and licensing
 
@@ -103,4 +105,4 @@ remains immutable; fix forward through a new protected PR and version.
 Report the preparation PR/head, merge SHA, annotated tag/peeled SHA, successful workflow,
 published Release URL and notes verification, validation results, and remaining gaps.
 This release ships source skills and checks; there is nothing to install. Report which
-downstream repositories still need a `sync` only when asked.
+downstream repositories still need a Skill Sync update only when asked.

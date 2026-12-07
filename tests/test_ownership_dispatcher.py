@@ -1,5 +1,6 @@
 """The dispatcher runs every check, skips unconfigured optional ones, and fails closed."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -32,6 +33,7 @@ Keep both files identical.
 """
 CARRIED = ('---\nname: skill-ownership\ndescription: "Audits a repository against the principle. Use when auditing."\n'
            'metadata:\n  version: "0.1.0"\n---\n')
+LOCK = 'policy/skill-sync/skill-ownership.json'
 SKILL = '---\nname: alpha\ndescription: "Does alpha work for a repository. Use when alpha is requested."\n---\n\n# Alpha\n'
 
 
@@ -47,10 +49,15 @@ class DispatcherFixture(unittest.TestCase):
         (self.root / 'skills/skill-ownership').mkdir()
         (self.root / 'skills/skill-ownership/SKILL.md').write_text(CARRIED, encoding='utf-8')
         (self.root / 'policy').mkdir()
-        (self.root / 'policy/skill-ownership-pin.json').write_text(json.dumps({
-            'schema': 'skill-ownership-pin/v1',
-            'upstream_repository': 'https://github.com/example/skill-ownership',
-            'commit': 'a' * 40, 'version': '0.1.0', 'local_adaptations': []}))
+        (self.root / 'policy/skill-sync').mkdir()
+        (self.root / LOCK).write_text(json.dumps({
+            'schema': 'skill-sync-lock/v1',
+            'upstream': 'https://github.com/example/skill-ownership',
+            'catalog': 'skill-ownership', 'version': '0.1.0', 'commit': 'a' * 40,
+            'roots': ['skill-ownership'], 'packages': ['skill-ownership'],
+            'files': {'skills/skill-ownership/SKILL.md': {
+                'sha256': hashlib.sha256(CARRIED.encode()).hexdigest(), 'mode': 0o644}},
+            'local_adaptations': []}))
         self.policy = {
             'schema': 'root-contract/v1', 'files': ['AGENTS.md', 'CLAUDE.md'], 'max_lines': 50,
             'ownership_clause': CLAUSE,
@@ -75,7 +82,7 @@ class DispatcherFixture(unittest.TestCase):
         self.assertIn('root-contract: 2 root file(s)', out)
         self.assertIn('skill-validation: 2 skill package(s) valid — PASSED', out)
         self.assertIn('frontmatter: metadata.version is a single quoted SemVer — PASSED', out)
-        self.assertIn('pin: pin matches the carried copy — PASSED', out)
+        self.assertIn('lock: Skill Sync lock matches the carried copy — PASSED', out)
         for optional in ('docs-contract', 'delegation-contract', 'vendored-imports'):
             self.assertIn(f'{optional}: not configured', out)
 
@@ -143,17 +150,17 @@ class DispatcherFixture(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn('vendored-imports: 1 imported skill(s) verified', out)
 
-    def test_downstream_run_fails_without_a_pin_or_with_a_disagreeing_one(self):
-        pin = self.root / 'policy/skill-ownership-pin.json'
-        saved = pin.read_text()
-        pin.write_text(saved.replace('0.1.0', '0.1.1'))
+    def test_downstream_run_fails_without_a_lock_or_with_a_disagreeing_one(self):
+        lock = self.root / LOCK
+        saved = lock.read_text()
+        lock.write_text(saved.replace('"0.1.0"', '"0.1.1"'))
         code, out, err = self.run_checks()
         self.assertEqual(code, 1)
         self.assertIn('does not match', err)
-        pin.unlink()
+        lock.unlink()
         code, out, err = self.run_checks()
         self.assertEqual(code, 1)
-        self.assertIn('pin is missing', err)
+        self.assertIn('no Skill Sync lock', err)
 
     def test_carried_frontmatter_with_an_extra_metadata_key_fails(self):
         (self.root / 'skills/skill-ownership/SKILL.md').write_text(
@@ -163,8 +170,8 @@ class DispatcherFixture(unittest.TestCase):
         self.assertIn('frontmatter: FAILED', out)
         self.assertIn('key other than version', err)
 
-    def test_upstream_run_needs_no_pin_but_requires_version_agreement(self):
-        (self.root / 'policy/skill-ownership-pin.json').unlink()
+    def test_upstream_run_needs_no_lock_but_requires_version_agreement(self):
+        (self.root / LOCK).unlink()
         (self.root / 'VERSION').write_text('0.1.0\n')
         (self.root / 'skills/alpha/SKILL.md').write_text(
             SKILL.replace('---\n\n# Alpha', 'metadata:\n  version: "0.1.0"\n---\n\n# Alpha'))

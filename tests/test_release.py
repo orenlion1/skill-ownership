@@ -17,11 +17,13 @@ class ReleaseTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        for name in ('VERSION', 'package.json', 'LICENSE'):
+        for name in ('VERSION', 'package.json', 'LICENSE', 'skill-sync-catalog.json',
+                     'skills/skill-ownership/LICENSE'):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_bytes((ROOT / name).read_bytes())
         for skill in sorted((ROOT / 'skills').glob('*/SKILL.md')):
             target = self.root / 'skills' / skill.parent.name
-            target.mkdir(parents=True)
+            target.mkdir(parents=True, exist_ok=True)
             (target / 'SKILL.md').write_bytes(skill.read_bytes())
         self.current, self.package = release.validate(self.root)
         major, minor, patch = release.version_tuple(self.current)
@@ -41,6 +43,17 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(after[name], before[name].replace(
                 f'version: "{self.current}"'.encode(), f'version: "{self.target}"'.encode()))
             self.assertNotEqual(after[name], before[name])
+
+    def test_catalog_must_publish_only_the_carried_skill_with_its_license(self):
+        catalog = self.root / 'skill-sync-catalog.json'
+        saved = catalog.read_text()
+        catalog.write_text(saved.replace('"skill-ownership"\n  ]', '"skill-ownership",\n    "release-it"\n  ]'))
+        with self.assertRaisesRegex(ValueError, 'only the skill-ownership package'):
+            release.validate(self.root)
+        catalog.write_text(saved)
+        (self.root / 'skills/skill-ownership/LICENSE').write_text('other\n')
+        with self.assertRaisesRegex(ValueError, 'must equal the root LICENSE'):
+            release.validate(self.root)
 
     def test_skill_version_drift_fails_validation(self):
         skill = next((self.root / 'skills').glob('*/SKILL.md'))
