@@ -1,0 +1,148 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1926pt" height="496pt" viewBox="0.00 0.00 1926.00 496.00">
+<style>
+@media (prefers-color-scheme: dark) {
+  [fill="#0f172a"] { fill: #f1f5f9; }
+  [fill="#1e40af"] { fill: #93c5fd; }
+  [fill="#2563eb"] { fill: #60a5fa; }
+  [fill="#92400e"] { fill: #fcd34d; }
+  [fill="#b45309"] { fill: #fbbf24; }
+  [fill="#bfdbfe"] { fill: #1e3a8a; }
+  [fill="#d97706"] { fill: #f59e0b; }
+  [fill="#dbeafe"] { fill: #132f5c; }
+  [fill="#eff6ff"] { fill: #0b1730; }
+  [fill="#f8fafc"] { fill: #1e293b; }
+  [fill="#fde68a"] { fill: #5a3e06; }
+  [fill="#fef3c7"] { fill: #3a2a08; }
+  [fill="#fffbeb"] { fill: #1c1408; }
+  [fill="#ffffff"] { fill: #0f172a; }
+  [stroke="#2563eb"] { stroke: #60a5fa; }
+  [stroke="#94a3b8"] { stroke: #64748b; }
+  [stroke="#d97706"] { stroke: #f59e0b; }
+}
+</style><g id="graph0" class="graph" transform="scale(2 2) rotate(0) translate(21.6 226.6)">
+<title>SkillOwnershipLifeOfAFix</title>
+<polygon fill="#ffffff" stroke="none" points="-21.6,21.6 -21.6,-226.6 941.31,-226.6 941.31,21.6 -21.6,21.6" />
+<g id="clust1" class="cluster">
+<title>cluster_without</title>
+<path fill="#fffbeb" stroke="#d97706" d="M237.31,-111C237.31,-111 862.96,-111 862.96,-111 868.96,-111 874.96,-117 874.96,-123 874.96,-123 874.96,-185 874.96,-185 874.96,-191 868.96,-197 862.96,-197 862.96,-197 237.31,-197 237.31,-197 231.31,-197 225.31,-191 225.31,-185 225.31,-185 225.31,-123 225.31,-123 225.31,-117 231.31,-111 237.31,-111" />
+<text xml:space="preserve" text-anchor="start" x="233.31" y="-179.75" font-family="Trebuchet MS" font-weight="bold" font-size="15.00" fill="#92400e">Without an owner</text>
+</g>
+<g id="clust2" class="cluster">
+<title>cluster_with</title>
+<path fill="#eff6ff" stroke="#2563eb" d="M237.31,-8C237.31,-8 899.71,-8 899.71,-8 905.71,-8 911.71,-14 911.71,-20 911.71,-20 911.71,-82 911.71,-82 911.71,-88 905.71,-94 899.71,-94 899.71,-94 237.31,-94 237.31,-94 231.31,-94 225.31,-88 225.31,-82 225.31,-82 225.31,-20 225.31,-20 225.31,-14 231.31,-8 237.31,-8" />
+<text xml:space="preserve" text-anchor="start" x="233.31" y="-16.75" font-family="Trebuchet MS" font-weight="bold" font-size="15.00" fill="#1e40af">With an owning skill</text>
+</g>
+
+<g id="node1" class="node">
+<title>lesson</title>
+<ellipse fill="#f8fafc" stroke="#94a3b8" cx="100.66" cy="-102" rx="100.66" ry="25.12" />
+<text xml:space="preserve" text-anchor="start" x="59.03" y="-103.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">A session learns</text>
+<text xml:space="preserve" text-anchor="start" x="40.28" y="-91.6" font-family="Trebuchet MS" font-weight="bold" font-size="12.00" fill="#0f172a">exclude test accounts</text>
+</g>
+
+<g id="node2" class="node">
+<title>note</title>
+<path fill="#fef3c7" stroke="#d97706" d="M417.41,-163.38C417.41,-163.38 245.31,-163.38 245.31,-163.38 239.31,-163.38 233.31,-157.38 233.31,-151.38 233.31,-151.38 233.31,-130.62 233.31,-130.62 233.31,-124.62 239.31,-118.62 245.31,-118.62 245.31,-118.62 417.41,-118.62 417.41,-118.62 423.41,-118.62 429.41,-124.62 429.41,-130.62 429.41,-130.62 429.41,-151.38 429.41,-151.38 429.41,-157.38 423.41,-163.38 417.41,-163.38" />
+<text xml:space="preserve" text-anchor="start" x="245.11" y="-146.22" font-family="Trebuchet MS" font-weight="bold" font-size="12.00" fill="#0f172a">AGENTS.md</text>
+<text xml:space="preserve" text-anchor="start" x="245.11" y="-128.38" font-family="Menlo" font-size="12.00" fill="#b45309">+ Exclude test accounts</text>
+</g>
+
+<g id="edge7" class="edge">
+<title>lesson-&gt;note</title>
+<path fill="none" stroke="#d97706" d="M184.87,-116.19C197.53,-118.35 210.74,-120.6 223.82,-122.83" />
+<polygon fill="#d97706" stroke="#d97706" points="222.99,-125.53 231.35,-124.12 223.93,-120.01 222.99,-125.53" />
+</g>
+
+<g id="node6" class="node">
+<title>skill</title>
+<path fill="#dbeafe" stroke="#2563eb" d="M417.41,-86.38C417.41,-86.38 245.31,-86.38 245.31,-86.38 239.31,-86.38 233.31,-80.38 233.31,-74.38 233.31,-74.38 233.31,-53.62 233.31,-53.62 233.31,-47.62 239.31,-41.62 245.31,-41.62 245.31,-41.62 417.41,-41.62 417.41,-41.62 423.41,-41.62 429.41,-47.62 429.41,-53.62 429.41,-53.62 429.41,-74.38 429.41,-74.38 429.41,-80.38 423.41,-86.38 417.41,-86.38" />
+<text xml:space="preserve" text-anchor="start" x="245.11" y="-69.22" font-family="Trebuchet MS" font-weight="bold" font-size="12.00" fill="#0f172a">skills/data-analysis/SKILL.md</text>
+<text xml:space="preserve" text-anchor="start" x="245.11" y="-51.38" font-family="Menlo" font-size="12.00" fill="#1e40af">+ Exclude test accounts</text>
+</g>
+
+<g id="edge8" class="edge">
+<title>lesson-&gt;skill</title>
+<path fill="none" stroke="#2563eb" d="M185.52,-88.07C197.93,-86 210.86,-83.86 223.66,-81.73" />
+<polygon fill="#2563eb" stroke="#2563eb" points="224.03,-84.51 231.46,-80.43 223.11,-78.98 224.03,-84.51" />
+</g>
+
+<g id="node3" class="node">
+<title>loaded</title>
+<path fill="#fef3c7" stroke="#d97706" d="M542.26,-162.6C542.26,-162.6 473.41,-162.6 473.41,-162.6 467.41,-162.6 461.41,-156.6 461.41,-150.6 461.41,-150.6 461.41,-131.4 461.41,-131.4 461.41,-125.4 467.41,-119.4 473.41,-119.4 473.41,-119.4 542.26,-119.4 542.26,-119.4 548.26,-119.4 554.26,-125.4 554.26,-131.4 554.26,-131.4 554.26,-150.6 554.26,-150.6 554.26,-156.6 548.26,-162.6 542.26,-162.6" />
+<text xml:space="preserve" text-anchor="middle" x="507.84" y="-144.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">Every session</text>
+<text xml:space="preserve" text-anchor="middle" x="507.84" y="-129.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">loads it</text>
+</g>
+
+<g id="edge1" class="edge">
+<title>note-&gt;loaded</title>
+<path fill="none" stroke="#d97706" d="M429.8,-141C437.32,-141 444.73,-141 451.81,-141" />
+<polygon fill="#d97706" stroke="#d97706" points="451.73,-143.8 459.73,-141 451.73,-138.2 451.73,-143.8" />
+</g>
+
+<g id="node4" class="node">
+<title>copied</title>
+<path fill="#fef3c7" stroke="#d97706" d="M695.61,-162.6C695.61,-162.6 598.26,-162.6 598.26,-162.6 592.26,-162.6 586.26,-156.6 586.26,-150.6 586.26,-150.6 586.26,-131.4 586.26,-131.4 586.26,-125.4 592.26,-119.4 598.26,-119.4 598.26,-119.4 695.61,-119.4 695.61,-119.4 701.61,-119.4 707.61,-125.4 707.61,-131.4 707.61,-131.4 707.61,-150.6 707.61,-150.6 707.61,-156.6 701.61,-162.6 695.61,-162.6" />
+<text xml:space="preserve" text-anchor="middle" x="646.94" y="-144.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">Copied by hand to</text>
+<text xml:space="preserve" text-anchor="middle" x="646.94" y="-129.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">other repositories</text>
+</g>
+
+<g id="edge2" class="edge">
+<title>loaded-&gt;copied</title>
+<path fill="none" stroke="#d97706" d="M554.49,-141C561.61,-141 569.1,-141 576.61,-141" />
+<polygon fill="#d97706" stroke="#d97706" points="576.58,-143.8 584.58,-141 576.58,-138.2 576.58,-143.8" />
+</g>
+
+<g id="node5" class="node">
+<title>drift</title>
+<path fill="#fde68a" stroke="#d97706" d="M854.96,-162.6C854.96,-162.6 788.36,-162.6 788.36,-162.6 782.36,-162.6 776.36,-156.6 776.36,-150.6 776.36,-150.6 776.36,-131.4 776.36,-131.4 776.36,-125.4 782.36,-119.4 788.36,-119.4 788.36,-119.4 854.96,-119.4 854.96,-119.4 860.96,-119.4 866.96,-125.4 866.96,-131.4 866.96,-131.4 866.96,-150.6 866.96,-150.6 866.96,-156.6 860.96,-162.6 854.96,-162.6" />
+<text xml:space="preserve" text-anchor="start" x="787.54" y="-142.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">Copies drift;</text>
+<text xml:space="preserve" text-anchor="start" x="787.16" y="-130.6" font-family="Trebuchet MS" font-weight="bold" font-size="12.00" fill="#0f172a">nothing fails</text>
+</g>
+
+<g id="edge3" class="edge">
+<title>copied-&gt;drift</title>
+<path fill="none" stroke="#d97706" d="M707.86,-141C727.04,-141 748.13,-141 766.84,-141" />
+<polygon fill="#d97706" stroke="#d97706" points="766.58,-143.8 774.58,-141 766.58,-138.2 766.58,-143.8" />
+</g>
+
+<g id="node7" class="node">
+<title>eval</title>
+<path fill="#dbeafe" stroke="#2563eb" d="M540.01,-85.6C540.01,-85.6 475.66,-85.6 475.66,-85.6 469.66,-85.6 463.66,-79.6 463.66,-73.6 463.66,-73.6 463.66,-54.4 463.66,-54.4 463.66,-48.4 469.66,-42.4 475.66,-42.4 475.66,-42.4 540.01,-42.4 540.01,-42.4 546.01,-42.4 552.01,-48.4 552.01,-54.4 552.01,-54.4 552.01,-73.6 552.01,-73.6 552.01,-79.6 546.01,-85.6 540.01,-85.6" />
+<text xml:space="preserve" text-anchor="middle" x="507.84" y="-67.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">An eval case</text>
+<text xml:space="preserve" text-anchor="middle" x="507.84" y="-52.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">proves it</text>
+</g>
+
+<g id="edge4" class="edge">
+<title>skill-&gt;eval</title>
+<path fill="none" stroke="#2563eb" d="M429.8,-64C438.04,-64 446.15,-64 453.83,-64" />
+<polygon fill="#2563eb" stroke="#2563eb" points="453.81,-66.8 461.81,-64 453.81,-61.2 453.81,-66.8" />
+</g>
+
+<g id="node8" class="node">
+<title>ci</title>
+<path fill="#dbeafe" stroke="#2563eb" d="M675.36,-85.6C675.36,-85.6 618.51,-85.6 618.51,-85.6 612.51,-85.6 606.51,-79.6 606.51,-73.6 606.51,-73.6 606.51,-54.4 606.51,-54.4 606.51,-48.4 612.51,-42.4 618.51,-42.4 618.51,-42.4 675.36,-42.4 675.36,-42.4 681.36,-42.4 687.36,-48.4 687.36,-54.4 687.36,-54.4 687.36,-73.6 687.36,-73.6 687.36,-79.6 681.36,-85.6 675.36,-85.6" />
+<text xml:space="preserve" text-anchor="middle" x="646.94" y="-67.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">CI fails any</text>
+<text xml:space="preserve" text-anchor="middle" x="646.94" y="-52.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">new drift</text>
+</g>
+
+<g id="edge5" class="edge">
+<title>eval-&gt;ci</title>
+<path fill="none" stroke="#2563eb" d="M552.22,-64C566.38,-64 582.2,-64 596.75,-64" />
+<polygon fill="#2563eb" stroke="#2563eb" points="596.59,-66.8 604.59,-64 596.59,-61.2 596.59,-66.8" />
+</g>
+
+<g id="node9" class="node">
+<title>shipped</title>
+<path fill="#bfdbfe" stroke="#2563eb" d="M891.71,-85.6C891.71,-85.6 751.61,-85.6 751.61,-85.6 745.61,-85.6 739.61,-79.6 739.61,-73.6 739.61,-73.6 739.61,-54.4 739.61,-54.4 739.61,-48.4 745.61,-42.4 751.61,-42.4 751.61,-42.4 891.71,-42.4 891.71,-42.4 897.71,-42.4 903.71,-48.4 903.71,-54.4 903.71,-54.4 903.71,-73.6 903.71,-73.6 903.71,-79.6 897.71,-85.6 891.71,-85.6" />
+<text xml:space="preserve" text-anchor="start" x="795.79" y="-65.6" font-family="Trebuchet MS" font-size="12.00" fill="#0f172a">Released;</text>
+<text xml:space="preserve" text-anchor="start" x="750.41" y="-53.6" font-family="Trebuchet MS" font-weight="bold" font-size="12.00" fill="#0f172a">other repositories update</text>
+</g>
+
+<g id="edge6" class="edge">
+<title>ci-&gt;shipped</title>
+<path fill="none" stroke="#2563eb" d="M687.56,-64C700.35,-64 715.09,-64 730,-64" />
+<polygon fill="#2563eb" stroke="#2563eb" points="729.78,-66.8 737.78,-64 729.78,-61.2 729.78,-66.8" />
+</g>
+</g>
+</svg>

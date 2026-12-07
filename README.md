@@ -4,13 +4,14 @@
 — so fixes land where they belong, are tested, and reach other repositories as releases.**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="diagrams/DIAGRAM-skill-ownership-overview-dark.png">
-  <img alt="Problem: fixes pile up in AGENTS.md and CLAUDE.md, every session loads every note, copies of a rule drift apart, and no note is tested. How it works: adopt, route, audit, refactor, and check in CI. Benefit: fixes land in the owning skill, every skill has an eval case, CI fails on new drift, and improvements ship as releases." src="diagrams/DIAGRAM-skill-ownership-overview-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/DIAGRAM-skill-ownership-before-after-dark.png">
+  <img alt="Before: every session loads AGENTS.md and CLAUDE.md in full, a growing list of notes such as exclude test accounts, validate the XML after every Word edit, and release steps, including an older copy of a rule that has drifted, all tested by nothing. After: every session loads a short router whose rows send data analysis, Word edits and releases to the data-analysis, document-editing and release-it skills, plus policy no skill covers, which limits release-it. Each skill holds its fix and has an eval case in CI." src="diagrams/DIAGRAM-skill-ownership-before-after-light.png">
 </picture>
 
-**Figure 1 — Problem, solution, benefit.** Solid arrows are the main handoffs.
-([source](diagrams/DIAGRAM-skill-ownership-overview.dot) ·
-[notes](diagrams/DIAGRAM-skill-ownership-overview.md))
+**Figure 1 — Before and after.** The same three fixes, as notes in AGENTS.md and CLAUDE.md
+and as owned skills.
+([source](diagrams/DIAGRAM-skill-ownership-before-after.dot) ·
+[notes](diagrams/DIAGRAM-skill-ownership-before-after.md))
 
 ## The problem
 
@@ -28,22 +29,13 @@ which load into every session. Notes pile up, copies of a rule drift, and none o
 
 Treat a skill like a module: it owns one capability's workflow, guidance and verification. The
 test-account filter belongs to the data-analysis skill; the validation loop belongs to the
-document-editing skill. The root files only route each request to its owner and keep the policy
-no skill covers. They open with this clause:
+document-editing skill. The *root files* — AGENTS.md and CLAUDE.md, which every session loads —
+only route each request to its owner and keep the policy no skill covers. They open with this
+clause:
 
 > This document routes requests to their owners. Each owner holds its workflow, guidance, and
 > verification; follow the owner rather than restating or overriding it here. Everything else
 > here is policy that no owner covers, and where such a policy limits an owner, the limit holds.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="diagrams/DIAGRAM-skill-ownership-routing-dark.png">
-  <img alt="An agent request matches the routing table in AGENTS.md and CLAUDE.md, which routes it to one owning skill: data-analysis, document-editing or release-it. Residual policy limits release-it. Each skill is tested by its own eval case in CI." src="diagrams/DIAGRAM-skill-ownership-routing-light.png">
-</picture>
-
-**Figure 2 — Router and owners.** Dashed arrows route a request to its owner or limit it with
-residual policy; solid arrows are tests. The skills are examples.
-([source](diagrams/DIAGRAM-skill-ownership-routing.dot) ·
-[notes](diagrams/DIAGRAM-skill-ownership-routing.md))
 
 This repository is the upstream: the clause, the checks that enforce it, and the skill that
 adopts and audits it. It passes its own checks and ships as a
@@ -51,11 +43,20 @@ adopts and audits it. It passes its own checks and ships as a
 update. It fits any *skill domain* — a repository of skills for one area of work, such as
 [production investigations](https://github.com/orenlion1/investigation-skills).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/DIAGRAM-skill-ownership-life-of-a-fix-dark.png">
+  <img alt="A session learns to exclude test accounts. Without an owner, the fix is a one-line addition to AGENTS.md, every session loads it, it is copied by hand to other repositories, and the copies drift while nothing fails. With an owning skill, the same line is added to skills/data-analysis/SKILL.md, an eval case proves it, CI fails any new drift, and a release lets other repositories update." src="diagrams/DIAGRAM-skill-ownership-life-of-a-fix-light.png">
+</picture>
+
+**Figure 2 — Life of a fix.** One lesson, without and with an owning skill.
+([source](diagrams/DIAGRAM-skill-ownership-life-of-a-fix.dot) ·
+[notes](diagrams/DIAGRAM-skill-ownership-life-of-a-fix.md))
+
 ## Why use it
 
 | Benefit | Because |
 | --- | --- |
-| **Fixes land where they belong** | A correction goes into the owning skill, not another root-file note. |
+| **Fixes land where they belong** | A correction goes into the owning skill, not another note in AGENTS.md or CLAUDE.md. |
 | **Lean sessions** | Root files hold routes and limits only, under a line budget, so every session loads less. |
 | **Tested like code** | Every skill has an eval case run in CI, and a rewrite keeps every command, flag, path and bound. |
 | **Drift fails the build** | One-line checks catch workflow text in root files, duplicated rules and broken links. |
@@ -79,15 +80,15 @@ the retired `policy/skill-ownership-pin.json` migrates in the same request.
 Use skill-sync to adopt skill-ownership from https://github.com/orenlion1/skill-ownership, or update the carried copy to the latest release if it already exists. Migrate a legacy skill-ownership pin if one exists. Do not commit the changes.
 ```
 
-**2. Route.** Adds the skill to the routing table of both root files, creating them with the
-clause if they are missing.
+**2. Route.** Adds the skill to the routing table of AGENTS.md and CLAUDE.md, creating them
+with the clause if they are missing.
 
 ```text
 Route skill ownership in AGENTS.md and CLAUDE.md, and keep the two files identical.
 ```
 
-**3. Audit.** A read-only report that classifies every root-file section. Review its
-proposals before refactoring.
+**3. Audit.** A read-only report that classifies every section of AGENTS.md and CLAUDE.md.
+Review its proposals before refactoring.
 
 ```text
 Audit this repository against skill ownership.

@@ -1,0 +1,70 @@
+// Before and after: the same three fixes as notes in AGENTS.md and CLAUDE.md, then as owned skills.
+// Written in the light palette; render-diagrams.sh maps every color for the dark render.
+digraph SkillOwnershipBeforeAfter {
+  rankdir=TB; newrank=true;
+  graph [fontname="Trebuchet MS", fontsize=15, nodesep=0.3, ranksep=0.55, pad=0.3];
+  node [fontname="Trebuchet MS", fontsize=12, shape=plain];
+  edge [fontname="Trebuchet MS", fontsize=11, arrowsize=0.8];
+
+  subgraph cluster_before {
+    label=<<b>Before</b>: every fix is one more note in AGENTS.md and CLAUDE.md>; labeljust=l;
+    style="filled,rounded"; fillcolor="#fffbeb"; color="#d97706"; fontcolor="#92400e";
+    session_before [shape=oval, style=filled, fillcolor="#f8fafc", color="#94a3b8",
+                    label="Every session"];
+    notes [label=<
+      <table border="1" cellborder="0" cellspacing="0" cellpadding="6" color="#d97706" bgcolor="#fef3c7">
+        <tr><td align="left"><b>AGENTS.md · CLAUDE.md</b></td></tr>
+        <tr><td align="left">Exclude test accounts in BigQuery</td></tr>
+        <tr><td align="left">Validate the XML after every Word edit</td></tr>
+        <tr><td align="left">Release: bump, tag, publish, announce</td></tr>
+        <tr><td align="left"><font color="#b45309">Exclude test accounts <i>(older copy)</i></font></td></tr>
+        <tr><td align="left"><font color="#b45309"><i>… one more note for every fix</i></font></td></tr>
+        <tr><td align="left" bgcolor="#fde68a"><b>Loaded in full · tested by nothing</b></td></tr>
+      </table>>];
+    session_before -> notes [label="   loads all of it", color="#d97706", fontcolor="#92400e"];
+  }
+
+  subgraph cluster_after {
+    label=<<b>After</b>: AGENTS.md and CLAUDE.md route, skills own>; labeljust=l;
+    style="filled,rounded"; fillcolor="#eff6ff"; color="#2563eb"; fontcolor="#1e40af";
+    session_after [shape=oval, style=filled, fillcolor="#f8fafc", color="#94a3b8",
+                   label="Every session"];
+    router [label=<
+      <table border="1" cellborder="0" cellspacing="0" cellpadding="6" color="#2563eb" bgcolor="#dbeafe">
+        <tr><td align="left"><b>AGENTS.md · CLAUDE.md</b></td></tr>
+        <tr><td align="left">Data analysis → data-analysis</td></tr>
+        <tr><td align="left">Word edits → document-editing</td></tr>
+        <tr><td align="left">Releases → release-it</td></tr>
+        <tr><td align="left"><i>Policy no skill covers</i></td></tr>
+      </table>>];
+    analysis [label=<
+      <table border="1" cellborder="0" cellspacing="0" cellpadding="5" color="#2563eb" bgcolor="#ffffff">
+        <tr><td align="left"><b>data-analysis</b></td></tr>
+        <tr><td align="left">Exclude test accounts</td></tr>
+        <tr><td align="left"><font color="#1e40af">✓ eval case in CI</font></td></tr>
+      </table>>];
+    editing [label=<
+      <table border="1" cellborder="0" cellspacing="0" cellpadding="5" color="#2563eb" bgcolor="#ffffff">
+        <tr><td align="left"><b>document-editing</b></td></tr>
+        <tr><td align="left">Validate XML after each edit</td></tr>
+        <tr><td align="left"><font color="#1e40af">✓ eval case in CI</font></td></tr>
+      </table>>];
+    release [label=<
+      <table border="1" cellborder="0" cellspacing="0" cellpadding="5" color="#2563eb" bgcolor="#ffffff">
+        <tr><td align="left"><b>release-it</b></td></tr>
+        <tr><td align="left">Bump, tag, publish, announce</td></tr>
+        <tr><td align="left"><font color="#1e40af">✓ eval case in CI</font></td></tr>
+      </table>>];
+    session_after -> router [label="   loads the router", color="#2563eb", fontcolor="#1e40af"];
+    router:s -> analysis [color="#2563eb"];
+    router:s -> editing [color="#2563eb"];
+    router:s -> release [color="#2563eb"];
+    router:s -> release [style=dashed, color="#2563eb", fontcolor="#1e40af",
+                         label="   policy limits"];
+    { rank=same; analysis; editing; release; }
+    analysis -> editing -> release [style=invis];
+  }
+
+  { rank=same; session_before; session_after; }
+  { rank=same; notes; router; }
+}

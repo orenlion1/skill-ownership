@@ -1,0 +1,49 @@
+// Life of a fix: the same lesson, without and with an owning skill.
+// Written in the light palette; render-diagrams.sh maps every color for the dark render.
+digraph SkillOwnershipLifeOfAFix {
+  rankdir=LR; newrank=true;
+  graph [fontname="Trebuchet MS", fontsize=15, nodesep=0.45, ranksep=0.45, pad=0.3];
+  node [fontname="Trebuchet MS", fontsize=12, shape=box, style="filled,rounded",
+        height=0.6, margin="0.15,0.08"];
+  edge [fontname="Trebuchet MS", fontsize=11, arrowsize=0.8];
+
+  lesson [shape=oval, style=filled, fillcolor="#f8fafc", color="#94a3b8",
+          label=<A session learns<br/><b>exclude test accounts</b>>];
+
+  subgraph cluster_without {
+    label=<<b>Without an owner</b>>; labeljust=l;
+    style="filled,rounded"; fillcolor="#fffbeb"; color="#d97706"; fontcolor="#92400e";
+    node [fillcolor="#fef3c7", color="#d97706"];
+    edge [color="#d97706"];
+    note [label=<<table border="0" cellspacing="0" cellpadding="1">
+      <tr><td align="left"><b>AGENTS.md</b></td></tr>
+      <tr><td align="left"><font face="Menlo" color="#b45309">+ Exclude test accounts</font></td></tr>
+    </table>>];
+    loaded [label="Every session\nloads it"];
+    copied [label="Copied by hand to\nother repositories"];
+    drift [label=<Copies drift;<br/><b>nothing fails</b>>, fillcolor="#fde68a"];
+    note -> loaded -> copied -> drift;
+  }
+
+  subgraph cluster_with {
+    label=<<b>With an owning skill</b>>; labeljust=l; labelloc=b;
+    style="filled,rounded"; fillcolor="#eff6ff"; color="#2563eb"; fontcolor="#1e40af";
+    node [fillcolor="#dbeafe", color="#2563eb"];
+    edge [color="#2563eb"];
+    skill [label=<<table border="0" cellspacing="0" cellpadding="1">
+      <tr><td align="left"><b>skills/data-analysis/SKILL.md</b></td></tr>
+      <tr><td align="left"><font face="Menlo" color="#1e40af">+ Exclude test accounts</font></td></tr>
+    </table>>];
+    eval [label="An eval case\nproves it"];
+    ci [label="CI fails any\nnew drift"];
+    shipped [label=<Released;<br/><b>other repositories update</b>>, fillcolor="#bfdbfe"];
+    skill -> eval -> ci -> shipped;
+  }
+
+  { rank=same; note; skill; }
+  { rank=same; loaded; eval; }
+  { rank=same; copied; ci; }
+  { rank=same; drift; shipped; }
+  lesson -> note [color="#d97706"];
+  lesson -> skill [color="#2563eb"];
+}
