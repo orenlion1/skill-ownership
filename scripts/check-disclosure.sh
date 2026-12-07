@@ -8,16 +8,26 @@ set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 repository_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
-# Real institution fingerprints are private: load them from a local file outside the repository.
-fingerprint_args=(--require-private-fingerprints)
+# Real institution fingerprints are private and optional here: when a local file outside the
+# repository holds them, they add private coverage; otherwise the public policy applies. The
+# required CI checks always scan with them from repository secrets before merge and release.
+fingerprint_args=()
 identifier_file=${DISCLOSURE_IDENTIFIERS_FILE:-$HOME/private/identifiers.txt}
 if [[ -n ${DISCLOSURE_IDENTIFIERS_FILE:-} || -f $identifier_file ]]; then
-  fingerprint_args+=(--identifiers-file "$identifier_file")
+  fingerprint_args+=(--require-private-fingerprints --identifiers-file "$identifier_file")
 fi
 private_fingerprints=${DISCLOSURE_PRIVATE_FINGERPRINTS_FILE:-$HOME/.config/disclosure/private-fingerprints.json}
 if [ -z "${DISCLOSURE_PRIVATE_FINGERPRINTS:-}" ] && [ -f "$private_fingerprints" ]; then
   DISCLOSURE_PRIVATE_FINGERPRINTS=$(cat -- "$private_fingerprints")
+fi
+if [ -n "${DISCLOSURE_PRIVATE_FINGERPRINTS:-}" ]; then
   export DISCLOSURE_PRIVATE_FINGERPRINTS
+  [[ ${#fingerprint_args[@]} -gt 0 ]] || fingerprint_args=(--require-private-fingerprints)
+else
+  unset DISCLOSURE_PRIVATE_FINGERPRINTS
+fi
+if [[ ${#fingerprint_args[@]} -eq 0 ]]; then
+  echo 'Private fingerprints not configured locally; scanning with the public policy. CI runs the private scan.' >&2
 fi
 reviews_file=${DISCLOSURE_REVIEWED_OCCURRENCES_FILE:-$HOME/.config/disclosure/reviewed-occurrences.json}
 if [[ -f $reviews_file && -z ${DISCLOSURE_REVIEWED_OCCURRENCES:-} ]]; then
@@ -39,7 +49,7 @@ if [[ ${1:-} == --pre-push ]]; then
   done
 fi
 bash "$repository_root/scripts/scan-secrets.sh" "$scan_root"
-python3 "$repository_root/scripts/scan-institutional-data.py" "${fingerprint_args[@]}" --repository "$scan_root"
+python3 "$repository_root/scripts/scan-institutional-data.py" ${fingerprint_args[@]+"${fingerprint_args[@]}"} --repository "$scan_root"
 if [[ $scan_root != "$repository_root" ]]; then
-  python3 "$repository_root/scripts/scan-institutional-data.py" "${fingerprint_args[@]}" --staged --repository "$repository_root"
+  python3 "$repository_root/scripts/scan-institutional-data.py" ${fingerprint_args[@]+"${fingerprint_args[@]}"} --staged --repository "$repository_root"
 fi

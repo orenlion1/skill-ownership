@@ -20,8 +20,9 @@ user scope from the documented source and report what changed.
 
 ## Publication Security
 
-Nothing reaches the remote before `bash scripts/check-disclosure.sh` passes locally, or, for
-an agent without the private files, before the private staging promotion passes.
+Nothing reaches the remote before `bash scripts/check-disclosure.sh` passes locally. It needs
+no private fingerprint file: the required CI checks scan with the private fingerprints from
+repository secrets before anything merges or is released.
 [SECURITY.md](SECURITY.md) holds the gates; never relax a rule to publish a finding.
 
 ## Policy Synchronization
