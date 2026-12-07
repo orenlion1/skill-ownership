@@ -7,8 +7,9 @@ not proof that arbitrary prose or encoded data contains no confidential informat
 
 ## Before the first push
 
-CI runs after GitHub receives content. Scan locally before uploading any commit, branch, or
-tag. After initializing the fresh repository, enable the checked-in pre-push hook:
+Scan locally before uploading any commit, branch, or tag. Private institution fingerprints
+are not a local prerequisite: the hook adds them when a local copy exists and otherwise scans
+with the public policy, while the required CI checks scan with them from repository secrets. After initializing the fresh repository, enable the checked-in pre-push hook:
 
 ```sh
 git config --local core.hooksPath .githooks
@@ -22,16 +23,6 @@ directory while it has no Git metadata. The scanners read Git objects and the in
 stage intended files again after editing; unstaged and ignored local files are not audited.
 Before the initial commit, the institutional preflight can run with
 `python3 scripts/scan-institutional-data.py --staged`.
-
-## Agents without private fingerprints
-
-A cloud agent cannot hold the private fingerprints, so it cannot pass the local gate. It
-pushes to [publication-staging](https://github.com/orenlion1/publication-staging) instead, a
-private repository, and dispatches its **Promote** workflow. That workflow runs this
-repository's protected `main` scanner with the private fingerprints over the candidate's Git
-objects, and only on success pushes the same commit to a `claude/*` branch here. It never
-forces and never writes `main` or tags. Before pushing to staging, the agent runs every local
-scan that needs no private file. The pull request gates below still apply.
 
 ## GitHub gates
 
@@ -104,7 +95,10 @@ Main and release-tag pushes also run the private scan; `scripts/check-disclosure
 uses the private one-identifier-per-line file at `~/private/identifiers.txt` or
 `DISCLOSURE_IDENTIFIERS_FILE`. With no identifier file it reads digests from
 `~/.config/disclosure/private-fingerprints.json` (or
-`DISCLOSURE_PRIVATE_FINGERPRINTS_FILE`) and blocks publication when it is absent. Do not submit the original values to a
+`DISCLOSURE_PRIVATE_FINGERPRINTS_FILE`); with neither it scans with the public policy and
+leaves private coverage to the required **scan** check on pull requests and the
+**Institutional data** private step on main and release tags, which read the
+`DISCLOSURE_PRIVATE_FINGERPRINTS` and `DISCLOSURE_REVIEWED_OCCURRENCES` repository secrets. Do not submit the original values to a
 public issue, PR discussion, workflow variable, test fixture, or scan log.
 
 Privately adjudicate fingerprint matches using the exact unmodified input, normalized
