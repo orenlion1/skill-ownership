@@ -21,7 +21,7 @@
         "owner": "skill-ownership"
       },
       {
-        "prompt": "Check whether our carried copy of the ownership contract is behind upstream and sync the pin",
+        "prompt": "Check whether our carried copy of the ownership contract still matches its lock",
         "owner": "skill-ownership"
       }
     ]

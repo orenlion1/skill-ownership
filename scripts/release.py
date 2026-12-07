@@ -44,7 +44,20 @@ def validate(root, tag=None):
     errors, _ = versioning.agreement_errors(root, tag)
     if errors:
         raise ValueError('; '.join(errors))
+    validate_catalog(root, license_text)
     return current, package
+
+
+def validate_catalog(root, license_text):
+    """The Skill Sync catalog publishes exactly the carried skill, with its license."""
+    catalog = json.loads((root / 'skill-sync-catalog.json').read_text())
+    expected = {'schema': 'skill-sync-catalog/v1', 'id': 'skill-ownership',
+                'roots': ['skill-ownership'],
+                'packages': {'skill-ownership': {'dependencies': [], 'host_files': []}}}
+    if catalog != expected:
+        raise ValueError('skill-sync-catalog.json must publish only the skill-ownership package')
+    if (root / versioning.CARRIED_SKILL / 'LICENSE').read_text() != license_text:
+        raise ValueError('skills/skill-ownership/LICENSE must equal the root LICENSE')
 
 
 def check_tracked_outputs(root):

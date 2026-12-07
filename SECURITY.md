@@ -23,6 +23,16 @@ stage intended files again after editing; unstaged and ignored local files are n
 Before the initial commit, the institutional preflight can run with
 `python3 scripts/scan-institutional-data.py --staged`.
 
+## Agents without private fingerprints
+
+A cloud agent cannot hold the private fingerprints, so it cannot pass the local gate. It
+pushes to [publication-staging](https://github.com/orenlion1/publication-staging) instead, a
+private repository, and dispatches its **Promote** workflow. That workflow runs this
+repository's protected `main` scanner with the private fingerprints over the candidate's Git
+objects, and only on success pushes the same commit to a `claude/*` branch here. It never
+forces and never writes `main` or tags. Before pushing to staging, the agent runs every local
+scan that needs no private file. The pull request gates below still apply.
+
 ## GitHub gates
 
 [Security](.github/workflows/security.yml) runs on pull requests, merge queues, all branch
