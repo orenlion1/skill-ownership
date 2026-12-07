@@ -1,47 +1,72 @@
 # Skill Ownership
 
-Give every agent capability one owning skill, and keep AGENTS.md and CLAUDE.md as a router.
+**Give every agent capability one owning skill, and keep AGENTS.md and CLAUDE.md a short router
+— so fixes land where they belong, are tested, and reach other repositories as releases.**
 
-## Why
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/DIAGRAM-skill-ownership-overview-dark.png">
+  <img alt="Problem: fixes pile up in AGENTS.md and CLAUDE.md, every session loads every note, copies of a rule drift apart, and no note is tested. How it works: adopt, route, audit, refactor, and check in CI. Benefit: fixes land in the owning skill, every skill has an eval case, CI fails on new drift, and improvements ship as releases." src="diagrams/DIAGRAM-skill-ownership-overview-light.png">
+</picture>
+
+**Figure 1 — Problem, solution, benefit.** Solid arrows are the main handoffs.
+([source](diagrams/DIAGRAM-skill-ownership-overview.dot) ·
+[notes](diagrams/DIAGRAM-skill-ownership-overview.md))
+
+## The problem
 
 Skills improve through use: they are
 [extracted from a hands-on task](https://agentskills.io/skill-creation/best-practices#extract-from-a-hands-on-task)
 and [refined with real execution](https://agentskills.io/skill-creation/best-practices#refine-with-real-execution).
-Each refinement fixes one capability. A BigQuery analysis learns to
+A BigQuery analysis learns to
 [always exclude test accounts](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#develop-skills-iteratively-with-claude);
 a Word edit learns to
 [validate the XML after every change](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#implement-feedback-loops).
 When no skill owns the capability, the fix becomes one more note in AGENTS.md or CLAUDE.md,
 which load into every session. Notes pile up, copies of a rule drift, and none of it is tested.
 
-Skill ownership treats a skill like a module: it owns one capability's workflow, guidance,
-and verification. The test-account filter belongs to the data-analysis skill; the
-validation loop belongs to the document-editing skill. The root files only route each
-request to its owner and keep the policy no skill covers. They open with this clause:
+## How it works
+
+Treat a skill like a module: it owns one capability's workflow, guidance and verification. The
+test-account filter belongs to the data-analysis skill; the validation loop belongs to the
+document-editing skill. The root files only route each request to its owner and keep the policy
+no skill covers. They open with this clause:
 
 > This document routes requests to their owners. Each owner holds its workflow, guidance, and
 > verification; follow the owner rather than restating or overriding it here. Everything else
 > here is policy that no owner covers, and where such a policy limits an owner, the limit holds.
 
-Corrections then land in the owning skill, rewrites are checked like code changes, and an
-improved skill reaches other repositories as a versioned release, not a copy. It fits any
-*skill domain*, a repository of skills for one area of work such as
-[production investigations](https://github.com/orenlion1/investigation-skills).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/DIAGRAM-skill-ownership-routing-dark.png">
+  <img alt="An agent request matches the routing table in AGENTS.md and CLAUDE.md, which routes it to one owning skill: data-analysis, document-editing or release-it. Residual policy limits release-it. Each skill is tested by its own eval case in CI." src="diagrams/DIAGRAM-skill-ownership-routing-light.png">
+</picture>
+
+**Figure 2 — Router and owners.** Dashed arrows route a request to its owner or limit it with
+residual policy; solid arrows are tests. The skills are examples.
+([source](diagrams/DIAGRAM-skill-ownership-routing.dot) ·
+[notes](diagrams/DIAGRAM-skill-ownership-routing.md))
 
 This repository is the upstream: the clause, the checks that enforce it, and the skill that
-adopts and audits it. It passes its own checks, and ships as a
-[Skill Sync](https://github.com/orenlion1/skill-sync) package that downstream repositories
-carry and update.
+adopts and audits it. It passes its own checks and ships as a
+[Skill Sync](https://github.com/orenlion1/skill-sync) package that other repositories carry and
+update. It fits any *skill domain* — a repository of skills for one area of work, such as
+[production investigations](https://github.com/orenlion1/investigation-skills).
 
-## Getting started
+## Why use it
 
-You need:
+| Benefit | Because |
+| --- | --- |
+| **Fixes land where they belong** | A correction goes into the owning skill, not another root-file note. |
+| **Lean sessions** | Root files hold routes and limits only, under a line budget, so every session loads less. |
+| **Tested like code** | Every skill has an eval case run in CI, and a rewrite keeps every command, flag, path and bound. |
+| **Drift fails the build** | One-line checks catch workflow text in root files, duplicated rules and broken links. |
+| **Improvements travel** | Other repositories update to a versioned release instead of copying text. |
 
-- A coding agent that reads AGENTS.md or CLAUDE.md, such as Claude Code or Codex.
-- Python 3.10+, Git, and the GitHub CLI signed in (`gh auth status`).
-- [Skill Sync](https://github.com/orenlion1/skill-sync#quick-start) carried in the target
-  repository; its quick start installs it.
-- A clean working tree in the target repository.
+## Quick start
+
+**You need** a coding agent that reads AGENTS.md or CLAUDE.md (such as Claude Code or Codex);
+Python 3.10+, Git and the GitHub CLI signed in (`gh auth status`);
+[Skill Sync](https://github.com/orenlion1/skill-sync#quick-start) carried in the target
+repository; and a clean working tree.
 
 Paste each request into the agent from the repository root, in order. The agent runs the
 commands in the [skill](skills/skill-ownership/SKILL.md); nothing is committed for you.
@@ -117,7 +142,8 @@ sections are classified.
 | --- | --- |
 | [skills/skill-ownership/](skills/skill-ownership/) | The skill and everything a downstream repository carries |
 | [skill-sync-catalog.json](skill-sync-catalog.json) | The Skill Sync catalog that publishes the package |
-| [scripts/](scripts/) | Repository-only checks, release metadata, and disclosure scans |
+| [diagrams/](diagrams/) | README figures: Graphviz sources, light and dark renders, notes |
+| [scripts/](scripts/) | Repository-only checks, diagram rendering, release metadata and disclosure scans |
 | [skill_evals/](skill_evals/) | Eval cases, one per skill |
 | [policy/](policy/) | This repository's own policy files |
 | [tests/](tests/) | Fixture tests |
@@ -125,8 +151,10 @@ sections are classified.
 
 ## Contributing and releases
 
-[CLAUDE.md](CLAUDE.md) routes work here, and [SECURITY.md](SECURITY.md) holds the disclosure
-gates that must pass before any push. To release, ask the agent to *"run release-it"*;
+[CLAUDE.md](CLAUDE.md) routes work here. Run `bash scripts/check.sh` and
+`bash scripts/check-disclosure.sh` before pushing; the private disclosure scan runs in CI, so no
+local fingerprint file is needed ([SECURITY.md](SECURITY.md)). After editing a `.dot` source,
+run `bash scripts/render-diagrams.sh`. To release, ask the agent to *"run release-it"*;
 [VERSIONING.md](VERSIONING.md) is the release contract.
 
 ## License

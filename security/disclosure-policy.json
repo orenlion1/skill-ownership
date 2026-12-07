@@ -40,5 +40,18 @@
     "support@github.com",
     "noreply@anthropic.com"
   ],
-  "approved_binary_sha256": {}
+  "approved_binary_sha256": {
+    "diagrams/DIAGRAM-skill-ownership-overview-light.png": [
+      "959e0b0661afefcefa54c478bdb9282b08e8328470fb9dc042e05fd183f484b7"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-overview-dark.png": [
+      "02773f10d1c357aedbae0c9a7f1f738c99a523daee1fdbf1c1a8b29b1d4febca"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-routing-light.png": [
+      "50e37304f5659a4d48cce157370809cda3ad07a0ff3243ff407321c0a384e1fa"
+    ],
+    "diagrams/DIAGRAM-skill-ownership-routing-dark.png": [
+      "f65c6d82a6d8a6756116e7d363a1cedf16cde1ca0d4197c37a454e1bf0891b02"
+    ]
+  }
 }
