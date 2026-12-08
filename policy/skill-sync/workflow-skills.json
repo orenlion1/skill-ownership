@@ -1,0 +1,32 @@
+{
+  "catalog": "workflow-skills",
+  "commit": "3d2b8f6835bd99c92f366855f7e6833534e70f9f",
+  "files": {
+    "skills/release-it/LICENSE": {
+      "mode": 420,
+      "sha256": "cfb86b7ebc73530bd9fc28b8ed971d0a2b2a3ddd316b547283726261ed774c35"
+    },
+    "skills/release-it/SKILL.md": {
+      "mode": 420,
+      "sha256": "29a43105260d8ce2348ae6d2419c221166912acb57064c4a809e0addebc36980"
+    },
+    "skills/release-it/references/delegated-tagging.md": {
+      "mode": 420,
+      "sha256": "6fa7c9eb396a699e8440c3d8e7ce3dcf2ac8d471598c10adf9d22e484b4f2634"
+    },
+    "skills/release-it/references/disclosure-checks.md": {
+      "mode": 420,
+      "sha256": "63dbe54b05068a9088836f5d1ed2a448bda18282b53fdc459dfcbb1566523eb7"
+    }
+  },
+  "local_adaptations": [],
+  "packages": [
+    "release-it"
+  ],
+  "roots": [
+    "release-it"
+  ],
+  "schema": "skill-sync-lock/v1",
+  "upstream": "https://github.com/orenlion1/workflow-skills",
+  "version": "0.1.0"
+}
