@@ -77,7 +77,10 @@ release and locks it in `policy/skill-sync/skill-ownership.json`. A repository s
 the retired `policy/skill-ownership-pin.json` migrates in the same request.
 
 ```text
-Use skill-sync to adopt skill-ownership from https://github.com/orenlion1/skill-ownership, or update the carried copy to the latest release if it already exists. Migrate a legacy skill-ownership pin if one exists. Do not commit the changes.
+Use skill-sync to adopt skill-ownership, or update the carried copy to the latest release if it already exists. Migrate a legacy skill-ownership pin if one exists. Do not commit the changes.
+
+skill-sync: https://github.com/orenlion1/skill-sync
+skill-ownership: https://github.com/orenlion1/skill-ownership
 ```
 
 **2. Route.** Adds the skill to the routing table of AGENTS.md and CLAUDE.md, creating them
