@@ -1,4 +1,6 @@
 """Frontmatter shape and VERSION agreement: each rule fails alone."""
+import hashlib
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -115,3 +117,27 @@ class AgreementTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CarriedVersionTests(unittest.TestCase):
+    def test_carried_skill_is_excluded_but_native_version_stays_enforced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'VERSION').write_text('0.1.0\n')
+            native = root / 'skills/skill-ownership/SKILL.md'
+            native.parent.mkdir(parents=True); native.write_text(FRONTMATTER)
+            carried = root / 'skills/release-it/SKILL.md'
+            carried.parent.mkdir(); carried.write_text('---\nname: release-it\ndescription: Portable release.\n---\n')
+            lock = {'schema':'skill-sync-lock/v1', 'upstream':'https://github.com/example/workflows',
+                    'catalog':'workflow-skills', 'version':'1.0.0', 'commit':'a'*40,
+                    'roots':['release-it'], 'packages':['release-it'], 'local_adaptations':[],
+                    'files':{'skills/release-it/SKILL.md':{'sha256':hashlib.sha256(carried.read_bytes()).hexdigest(),'mode':420}}}
+            pin = root / 'policy/skill-sync/workflow-skills.json'
+            pin.parent.mkdir(parents=True); pin.write_text(json.dumps(lock))
+            self.assertEqual(versioning.skill_files(root), [native])
+            self.assertEqual(versioning.agreement_errors(root), ([], 1))
+            native.write_text(FRONTMATTER.replace('0.1.0','0.2.0'))
+            self.assertTrue(versioning.agreement_errors(root)[0])
+            lock['packages'].append('skill-ownership'); pin.write_text(json.dumps(lock))
+            with self.assertRaises(ValueError):
+                versioning.skill_files(root)

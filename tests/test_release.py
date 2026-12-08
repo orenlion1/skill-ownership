@@ -18,7 +18,7 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         for name in ('VERSION', 'package.json', 'LICENSE', 'skill-sync-catalog.json',
-                     'skills/skill-ownership/LICENSE'):
+                     'skills/skill-ownership/LICENSE', 'policy/skill-sync/workflow-skills.json'):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_bytes((ROOT / name).read_bytes())
         for skill in sorted((ROOT / 'skills').glob('*/SKILL.md')):
@@ -37,12 +37,14 @@ class ReleaseTest(unittest.TestCase):
         before = self.snapshot()
         release.bump(self.root, self.target)
         after = self.snapshot()
-        skills = [name for name in before if name.endswith('SKILL.md')]
+        skills = [str(p.relative_to(self.root)) for p in release.versioning.skill_files(self.root)]
         self.assertTrue(skills)
         for name in skills:
             self.assertEqual(after[name], before[name].replace(
                 f'version: "{self.current}"'.encode(), f'version: "{self.target}"'.encode()))
             self.assertNotEqual(after[name], before[name])
+        self.assertEqual(after['skills/release-it/SKILL.md'], before['skills/release-it/SKILL.md'])
+        self.assertEqual(after['policy/skill-sync/workflow-skills.json'], before['policy/skill-sync/workflow-skills.json'])
 
     def test_catalog_must_publish_only_the_carried_skill_with_its_license(self):
         catalog = self.root / 'skill-sync-catalog.json'
@@ -56,7 +58,7 @@ class ReleaseTest(unittest.TestCase):
             release.validate(self.root)
 
     def test_skill_version_drift_fails_validation(self):
-        skill = next((self.root / 'skills').glob('*/SKILL.md'))
+        skill = self.root / 'skills/skill-ownership/SKILL.md'
         skill.write_text(skill.read_text().replace(f'"{self.current}"', f'"{self.target}"'))
         with self.assertRaisesRegex(ValueError, 'differs from VERSION'):
             release.validate(self.root)

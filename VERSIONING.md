@@ -4,9 +4,9 @@
 The package is private: releases publish this GitHub repository, not an npm package.
 There is no generated plugin distribution or native host installer.
 
-Every skill declares the same value as a single quoted `metadata.version` in its
+Every native skill declares the same value as a single quoted `metadata.version` in its
 `SKILL.md` frontmatter. `scripts/release.py` fails unless `VERSION`, `package.json`, every
-skill's `metadata.version`, and (when given) the tag agree, and its bumper changes them
+native skill's `metadata.version`, and (when given) the tag agree, and its bumper changes them
 together. `ownership.py check --upstream` runs the same agreement inside `scripts/check.sh`.
 
 `skill-sync-catalog.json` publishes `skills/skill-ownership/` as the only Skill Sync package;
@@ -57,7 +57,7 @@ bash scripts/check.sh
 ```
 
 The bumper validates all inputs before writing VERSION, package metadata, and every
-skill's `metadata.version`. Review all
+native skill's `metadata.version`. Review all
 changes, including MIT attribution and local-output exclusion. Commit only authorized files.
 Run `bash scripts/check-disclosure.sh` before pushing. Push the preparation branch, open a
 PR, and wait for `Tests`, `Skill Quality Gate`, `Secret scan`, and `Institutional data`.
@@ -118,3 +118,10 @@ Report the preparation PR/head, merge SHA, annotated tag/peeled SHA, successful 
 published Release URL and notes verification, validation results, and remaining gaps.
 This release ships source skills and checks; there is nothing to install. Report which
 downstream repositories still need a Skill Sync update only when asked.
+
+## Carried workflow skills
+
+Release It is carried from the private `orenlion1/workflow-skills` catalog, pinned in
+`policy/skill-sync/workflow-skills.json`. Native version agreement and bumping exclude
+validated carried package selections; offline lock verification protects their bytes.
+Changing the repository version never rewrites a carried skill.
