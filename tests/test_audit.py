@@ -3,14 +3,17 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/skill-ownership/scripts'))
 import audit  # noqa: E402
 import ownership  # noqa: E402
+import root_contract  # noqa: E402
 
 ROOT_TEXT = """# Repository Policy
 
@@ -206,6 +209,126 @@ class AuditFixture(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0]['rule'], 'NAME000')
         self.assertEqual(findings[0]['severity'], 'error')
+
+
+class AuditGate(AuditFixture):
+    """`audit --fail-on-findings` is the CI gate: exit status, corrections, annotations."""
+
+    def gate(self, *extra, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        values = {'GITHUB_STEP_SUMMARY': '', 'GITHUB_ACTIONS': '', **(env or {})}
+        with mock.patch.dict(os.environ, values), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            code = ownership.main(['audit', '--repository', str(self.root),
+                                   '--fail-on-findings', *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def conform(self):
+        text = ('# Repository Policy\n\n' + audit.CLAUSE + '\n\n## Routing\n\n'
+                '| Request | Owner |\n| --- | --- |\n| Alpha | [Alpha](skills/alpha/SKILL.md) |\n')
+        for name in ('AGENTS.md', 'CLAUDE.md'):
+            (self.root / name).write_text(text)
+        for name in ('beta', 'huge'):
+            (self.root / 'skills' / name / 'SKILL.md').unlink()
+            (self.root / 'skills' / name).rmdir()
+        (self.root / 'skills/alpha/SKILL.md').write_text(SKILL.format(name='alpha', body='Fine.\n'))
+
+    def test_every_kind_of_finding_gets_a_correction_and_fails_the_gate(self):
+        before = tree_digest(self.root)
+        code, out, err = self.gate()
+        self.assertEqual(code, 1)
+        self.assertIn('blocking finding(s)', err)
+        self.assertIn('## Suggested corrections', out)
+        for expected in ('Ownership clause missing', 'Root files differ',
+                         'Workflow in root section "Release steps"',
+                         'Workflow in root section "Numbered procedure"',
+                         'Unrouted skill `skills/beta`', 'Route without a skill `skills/ghost`',
+                         'Oversized skill `skills/huge`', 'Broken link',
+                         '| Does beta work for a repository | [beta](skills/beta/SKILL.md) |',
+                         'Refactor step 3', 'Refactor step 4', 'Refactor step 5',
+                         audit.CLAUSE, f'"{audit.AGENT_REQUEST}"'):
+            self.assertIn(expected, out)
+        self.assertEqual(len(audit.corrections(self.report, self.root)),
+                         audit.finding_count(self.report))
+        self.assertEqual(tree_digest(self.root), before)
+
+    def test_annotations_pin_findings_to_files_and_lines_under_github_actions(self):
+        summary = self.root.parent / (self.root.name + '-summary.md')
+        self.addCleanup(lambda: summary.unlink(missing_ok=True))
+        _, quiet, _ = self.gate()
+        self.assertNotIn('::error', quiet)
+        _, out, _ = self.gate(env={'GITHUB_ACTIONS': 'true', 'GITHUB_STEP_SUMMARY': str(summary)})
+        heading = ROOT_TEXT.splitlines().index('## Release steps') + 1
+        ghost = next(i for i, line in enumerate(ROOT_TEXT.splitlines(), 1) if 'skills/ghost/' in line)
+        self.assertIn(f'::error file=AGENTS.md,line={heading},title=Skill ownership%3A '
+                      'Workflow in root section "Release steps"::', out)
+        self.assertIn(f'::error file=AGENTS.md,line={ghost},', out)
+        self.assertIn('::error file=CLAUDE.md,line=1,title=Skill ownership%3A Root files differ::',
+                      out)
+        self.assertIn('::error file=skills/beta/SKILL.md,line=1,', out)
+        self.assertIn('## Suggested corrections', summary.read_text())
+
+    def test_json_gate_output_carries_corrections_and_the_blocking_count(self):
+        code, out, _ = self.gate('--format', 'json')
+        data = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertEqual(data['blocking_findings'], audit.finding_count(self.report))
+        self.assertEqual({'title', 'file', 'line', 'message', 'blocking', 'block'},
+                         set(data['corrections'][0]))
+
+    def test_conforming_repository_passes_without_corrections(self):
+        self.conform()
+        code, out, err = self.gate(env={'GITHUB_ACTIONS': 'true'})
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('No findings', out)
+        self.assertNotIn('Suggested corrections', out)
+        self.assertNotIn('::', out)
+
+    def test_naming_advisory_is_suggested_as_a_warning_but_does_not_block(self):
+        self.conform()
+        (self.root / 'skills/alpha/SKILL.md').write_text(SKILL.format(name='alpha', body=''))
+        (self.root / 'skills/alpha').rename(self.root / 'skills/utils')
+        (self.root / 'skills/utils/SKILL.md').write_text(SKILL.format(name='utils', body=''))
+        for name in ('AGENTS.md', 'CLAUDE.md'):
+            path = self.root / name
+            path.write_text(path.read_text().replace('skills/alpha/', 'skills/utils/'))
+        report = audit.audit(self.root)
+        self.assertEqual((audit.finding_count(report), audit.blocking_count(report)), (1, 0))
+        code, out, _ = self.gate(env={'GITHUB_ACTIONS': 'true'})
+        self.assertEqual(code, 0)
+        self.assertIn('(advisory, does not block)', out)
+        self.assertIn('::warning file=skills/utils/SKILL.md,line=1,', out)
+        self.assertNotIn('::error', out)
+
+    def test_reviewed_section_is_an_exception_only_while_the_policy_lists_it(self):
+        self.conform()
+        for name in ('AGENTS.md', 'CLAUDE.md'):
+            with (self.root / name).open('a') as handle:
+                handle.write('\n## Limits\n\n1. One region.\n2. Two reviewers.\n3. No bypass.\n')
+        self.assertEqual(self.gate()[0], 1)
+        policy = {'schema': 'root-contract/v1', 'files': ['AGENTS.md', 'CLAUDE.md'],
+                  'max_lines': 80, 'ownership_clause': audit.CLAUSE,
+                  'allowed_sections': ['Routing', 'Limits'], 'required_sections': ['Routing'],
+                  'routing_section': 'Routing', 'skills_dir': 'skills',
+                  'minimum': {'sections': 2, 'skills': 1},
+                  'audit_reviewed_sections': ['Limits']}
+        path = self.root / 'policy/root-contract.json'
+        path.parent.mkdir()
+        path.write_text(json.dumps(policy))
+        code, out, _ = self.gate()
+        self.assertEqual(code, 0)
+        self.assertIn('reviewed exception to the workflow heuristic', out)
+        self.assertEqual(root_contract.load_policy(path)['audit_reviewed_sections'], ['Limits'])
+        policy['audit_reviewed_sections'] = ['Not allowlisted']
+        path.write_text(json.dumps(policy))
+        with self.assertRaisesRegex(ValueError, 'audit_reviewed_sections'):
+            root_contract.load_policy(path)
+
+    def test_plain_audit_still_exits_zero_and_prints_no_corrections(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(ownership.main(['audit', '--repository', str(self.root)]), 0)
+        self.assertNotIn('Suggested corrections', out.getvalue())
 
 
 if __name__ == '__main__':

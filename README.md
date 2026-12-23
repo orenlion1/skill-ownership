@@ -109,11 +109,19 @@ Refactor the root files into a routing table.
 Run the skill ownership checks, then add them to CI.
 ```
 
+**6. Gate.** CI fails on an audit finding and suggests a correction for each; an optional
+agent applies them to the pull request.
+
+```text
+Add the skill ownership gate to CI.
+```
+
 Rerun step 1 when a release is announced. Details:
 [Adopt](skills/skill-ownership/SKILL.md#adopt), [Carry](skills/skill-ownership/SKILL.md#carry),
 [Audit](skills/skill-ownership/SKILL.md#audit),
 [Refactor](skills/skill-ownership/SKILL.md#refactor),
-[Checks](skills/skill-ownership/SKILL.md#checks).
+[Checks](skills/skill-ownership/SKILL.md#checks),
+[CI](skills/skill-ownership/SKILL.md#ci).
 
 ## Skills as code
 

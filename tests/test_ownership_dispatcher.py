@@ -244,6 +244,28 @@ class RealTree(unittest.TestCase):
             code = ownership.run_checks(REPOSITORY_ROOT, ownership.UPSTREAM_CHECKS)
         self.assertEqual(code, 0, err.getvalue())
 
+    def test_ci_reference_and_workflow_templates_ship_with_the_skill(self):
+        skill = REPOSITORY_ROOT / 'skills/skill-ownership'
+        self.assertIn('(references/ci.md)', (skill / 'SKILL.md').read_text())
+        reference = (skill / 'references/ci.md').read_text()
+        for template in ('skill-ownership.yml', 'skill-ownership-fix.yml'):
+            self.assertIn(f'(../templates/workflows/{template})', reference)
+        gate = (skill / 'templates/workflows/skill-ownership.yml').read_text()
+        self.assertIn('ownership.py check --repository .', gate)
+        self.assertIn('if: always()\n        run: python3 skills/skill-ownership/scripts/'
+                      'ownership.py audit --repository . --fail-on-findings', gate)
+        self.assertNotIn('contents: write', gate)
+        fix = (skill / 'templates/workflows/skill-ownership-fix.yml').read_text()
+        for expected in ("vars.SKILL_OWNERSHIP_AGENT_FIX != 'off'", "'no-agent-fix'",
+                         'head.repo.full_name == github.repository',
+                         '.skill-ownership-base/skills/skill-ownership/scripts/ownership.py',
+                         "'^(\\.github/|policy/|skills/skill-ownership/)'",
+                         '--disallowedTools Bash', 'audit --repository . --fail-on-findings'):
+            self.assertIn(expected, fix)
+        for name in ('SKILL_OWNERSHIP_AGENT_FIX', 'no-agent-fix', 'ANTHROPIC_API_KEY',
+                     'SKILL_OWNERSHIP_FIX_TOKEN', 'audit_reviewed_sections'):
+            self.assertIn(name, reference)
+
     def test_policy_templates_are_valid_json(self):
         templates = sorted((REPOSITORY_ROOT / 'skills/skill-ownership/templates/policy').glob('*.json'))
         self.assertGreaterEqual(len(templates), 4)
