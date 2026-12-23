@@ -175,8 +175,8 @@ run `bash scripts/render-diagrams.sh`. To release, ask the agent to *"run releas
 
 ## Shared workflow skill updates
 
-The shared workflow skills are carried unchanged from the private
-`orenlion1/workflow-skills` repository. `policy/skill-sync/workflow-skills.json` records
+The shared workflow skills are carried unchanged from the public
+[Workflow Skills](https://github.com/orenlion1/workflow-skills) repository. `policy/skill-sync/workflow-skills.json` records
 the selected packages, released version, source commit and file checksums. Host workflows,
 templates and private settings stay outside those carried folders. Use Skill Sync to preview
-and apply released updates; ordinary CI verifies the local locks without private-source access.
+and apply released updates; ordinary CI verifies the local locks offline.
