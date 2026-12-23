@@ -11,6 +11,12 @@ matching file in `templates/policy/`.
 | `delegation-contract.json` | Optional | `delegation-contract` | One shared definition of delegation machinery |
 | `vendored-imports.json` | Optional | `vendored-imports` | Pins for skills imported from other repositories |
 
+`audit` reports policy coverage: an optional policy the repository shows a concrete signal
+for but has not configured, with a block to merge. Today only `docs-contract` has such a
+signal, a README that references diagram files; the delegation and vendored-import policies
+depend on intent the audit cannot read. Coverage is advice. It is never a finding, never
+blocks `audit --fail-on-findings`, and stops once the policy is configured.
+
 ## root-contract.json
 
 Schema `root-contract/v1`. `files` lists at least two root files that must stay
