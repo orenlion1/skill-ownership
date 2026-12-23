@@ -133,3 +133,16 @@ Report vulnerabilities and disclosure findings privately through
 [GitHub private vulnerability reporting](https://github.com/orenlion1/skill-ownership/security/advisories/new),
 never in a public issue, pull request, or discussion. Include the affected file or ref and
 how to reproduce the finding, without repeating any secret or institutional value.
+
+## GitHub text and code scanning
+
+[GitHub text](.github/workflows/github-text.yml) scans pull request, issue and comment text
+from the owner and collaborators, plus a daily sweep that adds reviews and releases. It runs
+`main`'s scanner in the protected `private-disclosure-internal` environment, never checks out pull request
+code and never logs what matched. Text from anyone else is skipped, so nobody can test guesses
+against the private fingerprints. GitHub publishes text before this scan runs, so treat it as
+detection, not prevention. To locate a finding, run
+`scripts/scan-github-text.py --repository OWNER/REPO --show-locations` locally.
+
+CodeQL default setup scans the workflows and code. Replacement refs, local secret files and any
+Gitleaks version other than 8.30.1 fail the scans.
