@@ -6,6 +6,11 @@ policy, or workflow content that belongs in a skill, and lists unrouted skills, 
 without a skill, oversized skills and broken links. The classification is a heuristic
 proposal for a reviewer; enforcement stays with the section allowlist in the root
 contract. Nothing here writes to the target repository.
+
+`audit --fail-on-findings` turns the report into a gate: it exits 1 on a blocking finding and
+adds one suggested correction per finding, each tied to its refactor-workflow step. A naming
+advisory never blocks, and a section the root contract lists under
+`audit_reviewed_sections` is a reviewed exception to the workflow heuristic.
 """
 from __future__ import annotations
 
@@ -59,23 +64,26 @@ def classify(body: str, routed_here: bool) -> tuple[str, list[str]]:
     return 'residual-policy', ['states a limit or rule without steps']
 
 
-def root_settings(repository: Path) -> tuple[list[str], str, str]:
-    """Root files, ownership clause and skills directory: from the policy when present."""
+def root_settings(repository: Path) -> tuple[list[str], str, str, list[str]]:
+    """Root files, clause, skills directory and reviewed sections: from the policy when present."""
     policy_path = repository / ROOT_POLICY
     if policy_path.is_file():
         policy = json.loads(guardrails.read_regular(policy_path))
         if isinstance(policy, dict):
             files = policy.get('files')
+            reviewed = policy.get('audit_reviewed_sections')
+            if not (isinstance(reviewed, list) and all(isinstance(s, str) for s in reviewed)):
+                reviewed = []
             if isinstance(files, list) and files and all(isinstance(f, str) for f in files):
                 return (files, policy.get('ownership_clause') or CLAUSE,
-                        policy.get('skills_dir') or 'skills')
+                        policy.get('skills_dir') or 'skills', reviewed)
     return ([name for name in DEFAULT_ROOT_FILES if (repository / name).is_file()],
-            CLAUSE, 'skills')
+            CLAUSE, 'skills', [])
 
 
 def audit(repository: Path) -> dict:
     repository = Path(repository)
-    files, clause, skills_dir = root_settings(repository)
+    files, clause, skills_dir, reviewed = root_settings(repository)
     if not files:
         raise ValueError(f'no root file found in {repository}: expected '
                          + ' or '.join(DEFAULT_ROOT_FILES))
@@ -94,8 +102,12 @@ def audit(repository: Path) -> dict:
                        for base, name in ROUTING_LINK.findall(line) if base == skills_dir}
         routed |= links
         section_class, signals = classify(body, bool(table_links))
-        sections.append({'title': match.group(1), 'class': section_class, 'signals': signals,
-                         'lines': len([line for line in body.splitlines() if line.strip()])})
+        section = {'title': match.group(1), 'class': section_class, 'signals': signals,
+                   'lines': len([line for line in body.splitlines() if line.strip()]),
+                   'line': text.count('\n', 0, match.start()) + 1}
+        if section_class == 'workflow' and match.group(1) in reviewed:
+            section['reviewed'] = True
+        sections.append(section)
 
     directories = guardrails.skill_dirs(repository, skills_dir)
     skills = [d.name for d in directories]
@@ -139,11 +151,125 @@ def audit(repository: Path) -> dict:
 
 
 def finding_count(report: dict) -> int:
-    return (sum(1 for s in report['sections'] if s['class'] == 'workflow')
+    return (sum(1 for s in report['sections']
+                if s['class'] == 'workflow' and not s.get('reviewed'))
             + (not report['clause_present']) + (not report['root_files_identical'])
             + len(report['unrouted_skills']) + len(report['routes_without_skill'])
             + len(report['oversized_skills']) + len(report['broken_links'])
             + len(report.get('naming_findings', [])))
+
+
+def blocking_count(report: dict) -> int:
+    """Findings that fail `audit --fail-on-findings`: every finding but a naming advisory."""
+    return finding_count(report) - sum(
+        1 for f in report.get('naming_findings', []) if f.get('severity') != 'error')
+
+
+REFACTOR = 'skills/skill-ownership/references/refactor.md'
+AGENT_REQUEST = 'Refactor the root files into a routing table'
+DESCRIPTION = re.compile(r'^description:\s*(.+)$', re.MULTILINE)
+
+
+def _routing_row(repository: Path, path: str) -> str:
+    """A proposed routing row for an unrouted skill, from its own description."""
+    situation = '<request or situation>'
+    try:
+        head = guardrails.read_regular(repository / path / 'SKILL.md').split('\n---', 1)[0]
+        match = DESCRIPTION.search(head)
+        if match:
+            sentence = match.group(1).strip().strip('"\'').split('. ', 1)[0].rstrip('.')
+            situation = sentence.replace('|', '\\|') or situation
+    except (OSError, ValueError):
+        pass
+    return f'| {situation} | [{Path(path).name}]({path}/SKILL.md) |'
+
+
+def _line_of(repository: Path, name: str, needle: str) -> int:
+    try:
+        for number, line in enumerate(guardrails.read_regular(repository / name).splitlines(), 1):
+            if needle in line:
+                return number
+    except (OSError, ValueError):
+        pass
+    return 1
+
+
+def corrections(report: dict, repository: Path) -> list[dict]:
+    """One proposed correction per finding: where it is and what the refactor workflow does."""
+    repository = Path(repository)
+    files = report['root_files']
+    first = files[0]
+    roots = ' and '.join(f'`{name}`' for name in files)
+    found: list[dict] = []
+
+    def add(title, file, line, message, blocking=True, block=None):
+        found.append({'title': title, 'file': file, 'line': line, 'message': message,
+                      'blocking': blocking, 'block': block})
+
+    if not report['clause_present']:
+        add('Ownership clause missing', first, 1,
+            f'Refactor step 3: open {roots} with one title and the ownership clause, verbatim, '
+            'with nothing else above the first section.', block=CLAUSE)
+    if not report['root_files_identical']:
+        others = ', '.join(f'`{name}`' for name in files[1:])
+        add('Root files differ', files[1] if len(files) > 1 else first, 1,
+            f'Refactor step 3: reconcile them, then copy `{first}` over {others} so they are '
+            'byte-identical.')
+    for section in report['sections']:
+        if section['class'] == 'workflow' and not section.get('reviewed'):
+            add(f'Workflow in root section "{section["title"]}"', first, section.get('line', 1),
+                f'{"; ".join(section["signals"])}. Refactor step 5: move the steps into the '
+                'skill that owns the work, or a new skill when none does, and leave a routing '
+                'row and at most one limiting sentence behind. If a reviewer finds the section '
+                'only states a limit, list its title under `audit_reviewed_sections` in '
+                f'`{ROOT_POLICY}`.')
+    for path in report['unrouted_skills']:
+        add(f'Unrouted skill `{path}`', f'{path}/SKILL.md', 1,
+            f'Refactor step 4: add this row to the routing table in {roots}, then adjust the '
+            'wording.', block=_routing_row(repository, path))
+    for path in report['routes_without_skill']:
+        add(f'Route without a skill `{path}`', first,
+            _line_of(repository, first, f'{path}/SKILL.md'),
+            f'Refactor step 4: remove that row from {roots}, or point it at the skill that now '
+            'owns the request.')
+    for item in report['oversized_skills']:
+        add(f'Oversized skill `{item["skill"]}`', f'{item["skill"]}/SKILL.md', 1,
+            f'{item["bytes"]} bytes, over {item["limit"]} ({item["against"]}). Move detail from '
+            '`SKILL.md` into its references; record deliberate growth with `ratchet --record`.')
+    for item in report['broken_links']:
+        source = item.split(' links to ', 1)[0]
+        add('Broken link', source if (repository / source).is_file() else first, 1,
+            f'{item}. Correct the target or remove the link.')
+    for finding in report.get('naming_findings', []):
+        add(f'Naming {finding["rule"]} ({finding["severity"]})', finding['path'], 1,
+            f'{finding["reason"]}. Refactor step 6: rename as the naming reference directs and '
+            'update routes and references together.',
+            blocking=finding.get('severity') == 'error')
+    return found
+
+
+def render_corrections(found: list[dict]) -> str:
+    lines = ['', '## Suggested corrections', '',
+             f'Proposals from the [refactor workflow]({REFACTOR}); review each before applying.',
+             '']
+    for item in found:
+        advisory = '' if item['blocking'] else ' (advisory, does not block)'
+        lines.append(f'- **{item["title"]}**{advisory} — {item["message"]}')
+        if item['block']:
+            lines.extend(['', '  ```markdown', f'  {item["block"]}', '  ```'])
+    lines.extend(['', f'To have an agent apply them, ask: "{AGENT_REQUEST}". Then rerun '
+                  '`audit --fail-on-findings` and `check`.'])
+    return '\n'.join(lines) + '\n'
+
+
+def annotations(found: list[dict]) -> list[str]:
+    """GitHub Actions workflow commands that pin each correction to its file and line."""
+    def escape(value: str, properties: bool = False) -> str:
+        value = value.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+        return value.replace(':', '%3A').replace(',', '%2C') if properties else value
+    return [f'::{"error" if item["blocking"] else "warning"} file={escape(item["file"], True)},'
+            f'line={item["line"]},title={escape("Skill ownership: " + item["title"], True)}::'
+            f'{escape(item["message"])}' for item in found]
 
 
 def render_markdown(report: dict) -> str:
@@ -157,7 +283,10 @@ def render_markdown(report: dict) -> str:
              '## Root-file sections', '', '| Section | Class | Lines | Why |',
              '| --- | --- | --- | --- |']
     for section in report['sections']:
-        lines.append(f'| {section["title"]} | {CLASS_LABELS[section["class"]]} | '
+        label = CLASS_LABELS[section["class"]]
+        if section.get('reviewed'):
+            label = 'residual policy (reviewed exception to the workflow heuristic)'
+        lines.append(f'| {section["title"]} | {label} | '
                      f'{section["lines"]} | {"; ".join(section["signals"])} |')
 
     def listing(title, items):

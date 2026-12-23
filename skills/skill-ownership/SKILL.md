@@ -42,6 +42,7 @@ Typical requests, in the order a new repository meets them:
 | "Audit this repository against skill ownership" | `audit` | Before a refactor, and after root files change |
 | "Refactor the root files into a routing table" | [Refactor](#refactor) | The audit found workflow in a root file |
 | "Run the skill ownership checks" | `check` | Before every pull request, and in CI |
+| "Add the skill ownership gate to CI" | [CI](#ci) | Once `check` passes |
 | "Is our skill-ownership copy up to date?" | Skill Sync `check` | Periodically, or when a release is announced |
 | "Update skill ownership to the latest release" | Skill Sync `update` | `check` exited 3 |
 
@@ -77,6 +78,11 @@ always required. [Policy schemas](references/policy-schemas.md) describes each f
 Keep always-loaded text small with the guardrails in
 [economization](references/economization.md): `ratchet --record` admits deliberate growth,
 and `preserve` proves a rewrite lost no command, flag, path or bound.
+
+## CI
+
+Follow [continuous integration](references/ci.md) to add `audit --fail-on-findings` to the
+target repository's required checks, and optionally the agent that applies its corrections.
 
 ## Carry
 

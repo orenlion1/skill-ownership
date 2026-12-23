@@ -19,6 +19,12 @@ whitespace is collapsed. `allowed_sections` is the allowlist of level-two headin
 `required_sections` its mandatory subset. `skills_dir` names the catalog. `minimum` declares
 how many sections and skills a run must have checked, so an empty scan cannot pass.
 
+The optional `audit_reviewed_sections` key lists allowlisted section titles a reviewer has
+judged to be limits although the audit heuristic reads them as workflow. `audit` reports each
+as a reviewed exception and `audit --fail-on-findings` does not fail on it; a title outside
+`allowed_sections` fails `check`. Adding one is a reviewable policy change, not a way to keep
+steps in a root file.
+
 The optional `docs` key adds README and diagram checks: required README sections, complete
 diagram sets, and a routing diagram that mentions every routed skill.
 
