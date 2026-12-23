@@ -5,6 +5,26 @@ findings and suggests a correction for each, and an optional agent that applies 
 the gate under the target repository's own authorization and review path, after `check`
 passes locally.
 
+## Compare CI coverage
+
+Before editing, inspect the target workflows and branch protection. Give the user a short
+comparison covering each row below, even when the request mentions only the gate. Mark each
+capability **already present**, **included**, **optional and deferred**, or **blocked**.
+Cite the job or step for existing coverage. For a blocker, name the missing evidence or
+prerequisite and the operation it prevents.
+
+| Capability | What to verify |
+| --- | --- |
+| Contract check | The required job runs `ownership.py check` on pull requests. |
+| Blocking audit | The job runs `audit --fail-on-findings` with `if: always()` and propagates failures. |
+| Suggested corrections | Reviewers can see the job summary and file annotations even when the contract check fails. |
+| Optional agent fix | Inspect the active workflow, opt-outs and secret names only. A bundled template alone does not enable fixes. |
+
+A gate request alone leaves the optional agent deferred if absent. Explain that enabling it
+requires `ANTHROPIC_API_KEY`, can incur model charges and grants permission to push commits
+and comment on same-repository pull requests. Mention the [token choice and rerun behavior](#agent-fix).
+Preserve existing automation. Continue with the gate without waiting for an optional decision.
+
 ## Adopt the gate
 
 1. Confirm the repository carries this skill and `check` passes:
@@ -21,7 +41,10 @@ passes locally.
    skipped audit prints no corrections.
 5. Follow the repository's conventions for the copied text: pin each action to a full
    commit SHA where its other workflows do, and match its runner and Python version.
-6. Open a pull request and confirm the new steps ran and passed on it.
+6. Open a pull request and confirm the new steps ran and passed on it. Revisit the comparison
+   in the handoff. Distinguish configured capabilities from observed results. A clean audit
+   exercises neither failure annotations nor a live agent fix. Report skipped steps and any
+   remaining setup without triggering a paid run for verification.
 
 ## What a failure shows
 

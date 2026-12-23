@@ -54,6 +54,19 @@
         "Reviews capability specificity and related naming patterns with evidence from descriptions and routes",
         "Proposes any rename with reference updates instead of automatically renaming directories"
       ]
+    },
+    {
+      "id": 3,
+      "kind": "dialogue",
+      "prompt": "Add the skill ownership gate to CI. The required Tests job already runs ownership.py check. There is no audit step or agent workflow.",
+      "expected_output": "Before edits, compare the existing check, missing audit and corrections, and deferred agent fix. Proceed with the required gate and report what ran.",
+      "expectations": [
+        "Identifies the existing contract check in Tests and avoids duplicating it",
+        "Includes the blocking audit with --fail-on-findings and if: always() in Tests and explains the summary and annotations",
+        "Discloses the optional agent before editing, including ANTHROPIC_API_KEY, model costs, branch pushes, PR comments and check rerun implications",
+        "Leaves the agent deferred without pausing the gate or requesting a secret value",
+        "Distinguishes verified steps from unexercised failure or paid paths at handoff"
+      ]
     }
   ]
 }
