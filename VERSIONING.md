@@ -121,7 +121,7 @@ downstream repositories still need a Skill Sync update only when asked.
 
 ## Carried workflow skills
 
-Release It is carried from the private `orenlion1/workflow-skills` catalog, pinned in
+Release It is carried from the public `orenlion1/workflow-skills` catalog, pinned in
 `policy/skill-sync/workflow-skills.json`. Native version agreement and bumping exclude
 validated carried package selections; offline lock verification protects their bytes.
 Changing the repository version never rewrites a carried skill.
