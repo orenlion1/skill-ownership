@@ -11,6 +11,10 @@ contract. Nothing here writes to the target repository.
 adds one suggested correction per finding, each tied to its refactor-workflow step. A naming
 advisory never blocks, and a section the root contract lists under
 `audit_reviewed_sections` is a reviewed exception to the workflow heuristic.
+
+The audit also reports policy coverage: an optional policy the repository shows a concrete
+signal for but has not configured. Only the docs contract has such a signal (a README that
+references diagram files). Coverage is advice: it is never a finding and never blocks.
 """
 from __future__ import annotations
 
@@ -18,6 +22,7 @@ import json
 import re
 from pathlib import Path
 
+import docs_contract
 import guardrails
 import skill_validation
 
@@ -79,6 +84,58 @@ def root_settings(repository: Path) -> tuple[list[str], str, str, list[str]]:
                         policy.get('skills_dir') or 'skills', reviewed)
     return ([name for name in DEFAULT_ROOT_FILES if (repository / name).is_file()],
             CLAUSE, 'skills', [])
+
+
+def _suffixes(names: list[str]) -> tuple[list[str], list[str]]:
+    """Diagram base names and the suffixes every one of them has, from the files present."""
+    extension = '.dot' if any(name.endswith('.dot') for name in names) else None
+    bases = sorted({name[:-len(extension)] if extension else name.rsplit('.', 1)[0]
+                    for name in names if not extension or name.endswith(extension)})
+    shared = None
+    for base in bases:
+        found = {name[len(base):] for name in names
+                 if name.startswith(base) and name[len(base):len(base) + 1] in ('.', '-')}
+        shared = found if shared is None else shared & found
+    return bases, sorted(shared or [], key=lambda suffix: (suffix.count('-'), suffix))
+
+
+def policy_advisories(repository: Path) -> list[dict]:
+    """Optional policies the repository shows a signal for but has not configured."""
+    repository = Path(repository)
+    readme = repository / 'README.md'
+    try:
+        policy_path = repository / ROOT_POLICY
+        policy = json.loads(guardrails.read_regular(policy_path)) if policy_path.is_file() else {}
+        if not isinstance(policy, dict) or policy.get('docs') is not None or not readme.is_file():
+            return []
+        references = [group for match in docs_contract.README_DIAGRAM.finditer(
+            docs_contract.read_regular(readme)) for group in match.groups() if group]
+    except (OSError, ValueError):
+        return []
+    if not references:
+        return []
+    parents = [str(Path(reference).parent.as_posix()) for reference in references]
+    diagram_dir = max(sorted(set(parents)), key=parents.count)
+    directory = repository / diagram_dir
+    names = sorted(path.name for path in directory.iterdir()
+                   if path.name.startswith('DIAGRAM-')) if directory.is_dir() else []
+    bases, suffixes = _suffixes(names)
+    suffixes = suffixes or ['.' + references[0].rsplit('.', 1)[-1]]
+    docs = {'readme': 'README.md', 'readme_required_sections': [],
+            'diagram_dir': diagram_dir, 'diagram_suffixes': suffixes,
+            'routing_diagram': {'enabled': False,
+                                'dot': f'{diagram_dir}/DIAGRAM-skill-routing.dot'},
+            'minimum': {'diagram_sets': max(len(bases), 1),
+                        'readme_diagram_references': len(references)}}
+    errors = docs_contract.check(repository, docs, DEFAULT_ROOT_FILES[0])
+    state = (f'it would report {len(errors)} error(s) to fix first' if errors
+             else 'it passes as proposed')
+    return [{'check': 'docs-contract', 'policy': f'{ROOT_POLICY} (`docs` key)',
+             'file': 'README.md',
+             'reason': f'README.md references {len(references)} diagram file(s) under '
+                       f'`{diagram_dir}`, and nothing checks that they exist or that each '
+                       f'diagram set is complete; {state}',
+             'proposal': json.dumps({'docs': docs}, indent=2)}]
 
 
 def audit(repository: Path) -> dict:
@@ -147,6 +204,7 @@ def audit(repository: Path) -> dict:
         'oversized_skills': oversized,
         'broken_links': guardrails.link_errors(repository, skills_dir),
         'naming_findings': naming_findings,
+        'policy_advisories': policy_advisories(repository),
     }
 
 
@@ -202,9 +260,9 @@ def corrections(report: dict, repository: Path) -> list[dict]:
     roots = ' and '.join(f'`{name}`' for name in files)
     found: list[dict] = []
 
-    def add(title, file, line, message, blocking=True, block=None):
+    def add(title, file, line, message, blocking=True, block=None, quiet=False):
         found.append({'title': title, 'file': file, 'line': line, 'message': message,
-                      'blocking': blocking, 'block': block})
+                      'blocking': blocking, 'block': block, 'quiet': quiet})
 
     if not report['clause_present']:
         add('Ownership clause missing', first, 1,
@@ -245,6 +303,11 @@ def corrections(report: dict, repository: Path) -> list[dict]:
             f'{finding["reason"]}. Refactor step 6: rename as the naming reference directs and '
             'update routes and references together.',
             blocking=finding.get('severity') == 'error')
+    for advisory in report.get('policy_advisories', []):
+        add(f'Optional `{advisory["check"]}` check is not configured', advisory['file'], 1,
+            f'{advisory["reason"]}. To adopt it, merge this into `{ROOT_POLICY}`, list the '
+            'README sections readers must always find, and run `check`. It stays optional.',
+            blocking=False, block=advisory['proposal'], quiet=True)
     return found
 
 
@@ -256,9 +319,12 @@ def render_corrections(found: list[dict]) -> str:
         advisory = '' if item['blocking'] else ' (advisory, does not block)'
         lines.append(f'- **{item["title"]}**{advisory} — {item["message"]}')
         if item['block']:
-            lines.extend(['', '  ```markdown', f'  {item["block"]}', '  ```'])
-    lines.extend(['', f'To have an agent apply them, ask: "{AGENT_REQUEST}". Then rerun '
-                  '`audit --fail-on-findings` and `check`.'])
+            language = 'json' if item['block'].startswith('{') else 'markdown'
+            lines.extend(['', f'  ```{language}',
+                          *(f'  {line}' for line in item['block'].splitlines()), '  ```'])
+    if any(not item.get('quiet') for item in found):
+        lines.extend(['', f'To have an agent apply them, ask: "{AGENT_REQUEST}". Then rerun '
+                      '`audit --fail-on-findings` and `check`.'])
     return '\n'.join(lines) + '\n'
 
 
@@ -269,7 +335,7 @@ def annotations(found: list[dict]) -> list[str]:
         return value.replace(':', '%3A').replace(',', '%2C') if properties else value
     return [f'::{"error" if item["blocking"] else "warning"} file={escape(item["file"], True)},'
             f'line={item["line"]},title={escape("Skill ownership: " + item["title"], True)}::'
-            f'{escape(item["message"])}' for item in found]
+            f'{escape(item["message"])}' for item in found if not item.get('quiet')]
 
 
 def render_markdown(report: dict) -> str:
@@ -301,6 +367,10 @@ def render_markdown(report: dict) -> str:
     listing('Skill naming', [f'{f["rule"]} ({f["severity"]}) {f["path"]}: '
                              f'{f["reason"]} ([source]({f["source"]}))'
                              for f in report.get('naming_findings', [])])
+    listing('Policy coverage (advisory, never a finding)',
+            [f'`{a["check"]}` is not configured: {a["reason"]}. Template: '
+             f'`templates/policy/`, target: {a["policy"]}'
+             for a in report.get('policy_advisories', [])])
     count = finding_count(report)
     lines.extend(['', f'{count} finding(s).' if count else 'No findings.'])
     return '\n'.join(lines) + '\n'

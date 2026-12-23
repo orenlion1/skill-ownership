@@ -273,7 +273,7 @@ class AuditGate(AuditFixture):
         data = json.loads(out)
         self.assertEqual(code, 1)
         self.assertEqual(data['blocking_findings'], audit.finding_count(self.report))
-        self.assertEqual({'title', 'file', 'line', 'message', 'blocking', 'block'},
+        self.assertEqual({'title', 'file', 'line', 'message', 'blocking', 'block', 'quiet'},
                          set(data['corrections'][0]))
 
     def test_conforming_repository_passes_without_corrections(self):
@@ -323,6 +323,61 @@ class AuditGate(AuditFixture):
         path.write_text(json.dumps(policy))
         with self.assertRaisesRegex(ValueError, 'audit_reviewed_sections'):
             root_contract.load_policy(path)
+
+    def add_diagrams(self):
+        directory = self.root / 'docs/diagrams'
+        directory.mkdir(parents=True)
+        for base in ('DIAGRAM-flow', 'DIAGRAM-flow-detail'):
+            for suffix in ('.dot', '.svg', '-dark.png'):
+                (directory / f'{base}{suffix}').write_text('x')
+        (self.root / 'README.md').write_text(
+            '# Project\n\n![flow](docs/diagrams/DIAGRAM-flow.svg)\n'
+            '<img src="docs/diagrams/DIAGRAM-flow-detail-dark.png">\n')
+
+    def test_unconfigured_docs_contract_is_advised_with_a_passing_proposal(self):
+        self.conform()
+        self.assertEqual(audit.audit(self.root)['policy_advisories'], [])
+        self.add_diagrams()
+        report = audit.audit(self.root)
+        (advisory,) = report['policy_advisories']
+        self.assertEqual(advisory['check'], 'docs-contract')
+        self.assertIn('references 2 diagram file(s) under `docs/diagrams`', advisory['reason'])
+        self.assertIn('it passes as proposed', advisory['reason'])
+        docs = json.loads(advisory['proposal'])['docs']
+        self.assertEqual(docs['diagram_suffixes'], ['.dot', '.svg', '-dark.png'])
+        self.assertEqual(docs['minimum'], {'diagram_sets': 2, 'readme_diagram_references': 2})
+        self.assertEqual(audit.docs_contract.check(self.root, docs, 'AGENTS.md'), [])
+        # Advice, not a finding: it neither counts nor blocks, annotates or fills the summary.
+        self.assertEqual((audit.finding_count(report), audit.blocking_count(report)), (0, 0))
+        summary = self.root.parent / (self.root.name + '-coverage.md')
+        self.addCleanup(lambda: summary.unlink(missing_ok=True))
+        code, out, err = self.gate(env={'GITHUB_ACTIONS': 'true',
+                                        'GITHUB_STEP_SUMMARY': str(summary)})
+        self.assertEqual((code, err), (0, ''))
+        for expected in ('## Policy coverage', 'Optional `docs-contract` check is not configured',
+                         '(advisory, does not block)', '"diagram_dir": "docs/diagrams"'):
+            self.assertIn(expected, out)
+        self.assertNotIn('::', out)
+        self.assertNotIn(audit.AGENT_REQUEST, out)
+        self.assertFalse(summary.exists())
+
+    def test_docs_advice_reports_what_adoption_would_fail_on_and_stops_once_configured(self):
+        self.conform()
+        self.add_diagrams()
+        (self.root / 'docs/diagrams/DIAGRAM-flow-detail.svg').unlink()
+        (advisory,) = audit.audit(self.root)['policy_advisories']
+        self.assertEqual(json.loads(advisory['proposal'])['docs']['diagram_suffixes'],
+                         ['.dot', '-dark.png'])
+        with (self.root / 'README.md').open('a') as handle:
+            handle.write('![gone](docs/diagrams/DIAGRAM-gone.svg)\n')
+        (advisory,) = audit.audit(self.root)['policy_advisories']
+        self.assertIn('it would report 1 error(s) to fix first', advisory['reason'])
+        policy = self.root / 'policy/root-contract.json'
+        policy.parent.mkdir()
+        policy.write_text(json.dumps({'schema': 'root-contract/v1',
+                                      'files': ['AGENTS.md', 'CLAUDE.md'],
+                                      'docs': json.loads(advisory['proposal'])['docs']}))
+        self.assertEqual(audit.audit(self.root)['policy_advisories'], [])
 
     def test_plain_audit_still_exits_zero_and_prints_no_corrections(self):
         out = io.StringIO()

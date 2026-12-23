@@ -31,7 +31,8 @@ for an unrouted skill the routing row to add. Under GitHub Actions it writes the
 to the job summary and annotates each finding on its file and line in the pull request.
 `--format json` adds `corrections` and `blocking_findings` for tools.
 
-A naming advisory is suggested as a warning and never blocks. The scripts report and never
+A naming advisory is suggested as a warning and never blocks; policy coverage advice
+appears in the report only, without an annotation. The scripts report and never
 rewrite prose: a suggestion is a proposal to review, and an agent or a person applies it.
 
 ## Reviewed exceptions

@@ -168,7 +168,7 @@ def run_audit_gate(repository: Path, report: dict, output_format: str) -> int:
             text += audit_module.render_corrections(found)
         print(text, end='')
         summary = os.environ.get('GITHUB_STEP_SUMMARY')
-        if summary and found:
+        if summary and any(not item.get('quiet') for item in found):
             with open(summary, 'a', encoding='utf-8') as handle:
                 handle.write(text)
         if os.environ.get('GITHUB_ACTIONS') == 'true':
