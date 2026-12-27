@@ -119,7 +119,7 @@ class ReleaseTest(unittest.TestCase):
 
 
 class TagPushVerificationTest(unittest.TestCase):
-    """The tag push may bypass only the release-tag creation restriction."""
+    """The tag push must pass the release commit checks and bypass nothing."""
     TAG = '0.1.9'
     OBJECT = '4' * 40
 
@@ -131,12 +131,12 @@ class TagPushVerificationTest(unittest.TestCase):
 
     def suite(self, **changes):
         suite = {'id': 7, 'ref': 'refs/tags/0.1.9', 'before_sha': '0' * 40,
-                 'after_sha': self.OBJECT, 'actor_name': 'maintainer', 'result': 'bypass',
+                 'after_sha': self.OBJECT, 'actor_name': 'maintainer', 'result': 'pass',
                  'rule_evaluations': [
                      self.evaluation('secret_scanning', None),
                      self.evaluation('update', 'Immutable release tags'),
                      self.evaluation('deletion', 'Immutable release tags'),
-                     self.evaluation('creation', release.TAG_CREATION_RULESET, 'fail')]}
+                     self.evaluation('required_status_checks', release.TAG_CHECKS_RULESET)]}
         suite.update(changes)
         return suite
 
@@ -152,32 +152,35 @@ class TagPushVerificationTest(unittest.TestCase):
             return suite
         return release.verify_tag_push(self.TAG, self.OBJECT, actor, fetch=fetch)
 
-    def test_sanctioned_creation_bypass_is_accepted(self):
-        self.assertEqual(self.verify(self.suite()), 'bypass')
+    def test_push_without_bypass_is_accepted(self):
+        self.verify(self.suite())
         # An earlier rejected attempt does not count as a second accepted push.
-        self.assertEqual(self.verify(self.suite(), [{'id': 3, 'result': 'fail'},
-                                                    {'id': 7, 'result': 'bypass'}]), 'bypass')
+        self.verify(self.suite(), [{'id': 3, 'result': 'fail'}, {'id': 7, 'result': 'pass'}])
 
-    def test_any_other_bypassed_rule_stops_the_release(self):
+    def test_any_bypassed_rule_stops_the_release(self):
         for rule_type, name in (('update', 'Immutable release tags'),
                                 ('deletion', 'Immutable release tags'),
                                 ('secret_scanning', None),
-                                ('creation', 'Some other ruleset')):
+                                ('required_status_checks', release.TAG_CHECKS_RULESET),
+                                ('creation', 'Restrict release tag creation')):
             with self.subTest(rule=rule_type, source=name):
-                suite = self.suite()
+                suite = self.suite(result='bypass')
                 suite['rule_evaluations'].append(self.evaluation(rule_type, name, 'fail'))
-                with self.assertRaisesRegex(ValueError, 'unsanctioned rule'):
+                with self.assertRaisesRegex(ValueError, 'bypassed a rule'):
                     self.verify(suite)
 
-    def test_missing_or_disabled_creation_restriction_stops_the_release(self):
+    def test_bypass_result_stops_the_release(self):
+        with self.assertRaisesRegex(ValueError, 'Unexpected rule result'):
+            self.verify(self.suite(result='bypass'))
+
+    def test_missing_or_disabled_commit_checks_stop_the_release(self):
         evaluations = self.suite()['rule_evaluations'][:3]
-        disabled = dict(self.evaluation('creation', release.TAG_CREATION_RULESET, 'fail'),
+        disabled = dict(self.evaluation('required_status_checks', release.TAG_CHECKS_RULESET),
                         enforcement='evaluate')
-        for suite in (self.suite(result='pass', rule_evaluations=evaluations),
-                      self.suite(rule_evaluations=evaluations + [disabled])):
-            with self.subTest(suite=suite['rule_evaluations'][-1]['rule_type']):
-                with self.assertRaisesRegex(ValueError, 'was not enforced'):
-                    self.verify(suite)
+        other = self.evaluation('required_status_checks', 'Some other ruleset')
+        for extra in ([], [disabled], [other]):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, 'was not enforced'):
+                self.verify(self.suite(rule_evaluations=evaluations + extra))
 
     def test_push_must_create_this_tag_object_by_the_expected_actor(self):
         for changes, message in (({'after_sha': '5' * 40}, 'did not create this tag object'),
@@ -188,7 +191,7 @@ class TagPushVerificationTest(unittest.TestCase):
                 self.verify(self.suite(**changes))
 
     def test_listing_needs_exactly_one_accepted_push(self):
-        for listing in ([], [{'id': 7, 'result': 'bypass'}, {'id': 8, 'result': 'pass'}]):
+        for listing in ([], [{'id': 7, 'result': 'pass'}, {'id': 8, 'result': 'pass'}]):
             with self.subTest(count=len(listing)), \
                     self.assertRaisesRegex(ValueError, 'one accepted push'):
                 self.verify(self.suite(), listing)

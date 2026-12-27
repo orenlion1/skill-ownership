@@ -15,9 +15,9 @@ import versioning  # noqa: E402
 
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 REPOSITORY = 'orenlion1/skill-ownership'
-# The one sanctioned bypass: rulesets have no creator allowlist, so the release-tag creation
-# restriction admits the maintainer through its bypass list and GitHub records a bypass.
-TAG_CREATION_RULESET = 'Restrict release tag creation'
+# Release tags may only be created on a commit whose required checks passed. No actor can
+# bypass this ruleset, so a release push must not bypass any rule.
+TAG_CHECKS_RULESET = 'Release commit checks'
 ZERO_SHA = '0' * 40
 
 
@@ -75,14 +75,15 @@ def gh_json(path):
         ['gh', 'api', '--hostname', 'github.com', path], text=True))
 
 
-def sanctioned(evaluation):
+def release_checks(evaluation):
     source = evaluation.get('rule_source') or {}
-    return (evaluation.get('rule_type') == 'creation' and evaluation.get('enforcement') == 'active'
-            and source.get('type') == 'ruleset' and source.get('name') == TAG_CREATION_RULESET)
+    return (evaluation.get('rule_type') == 'required_status_checks'
+            and evaluation.get('enforcement') == 'active'
+            and source.get('type') == 'ruleset' and source.get('name') == TAG_CHECKS_RULESET)
 
 
 def verify_tag_push(tag, tag_object, actor, fetch=gh_json):
-    """Require that the release tag's push bypassed nothing but the creation restriction."""
+    """Require that the release tag's push passed its commit checks and bypassed no rule."""
     version_tuple(tag)
     if not re.fullmatch(r'[0-9a-f]{40}', tag_object or ''):
         raise ValueError('Expected the full SHA of the local annotated tag object')
@@ -99,16 +100,15 @@ def verify_tag_push(tag, tag_object, actor, fetch=gh_json):
     if suite.get('actor_name') != actor:
         raise ValueError(f'{ref} was pushed by {suite.get("actor_name")!r}, not {actor!r}')
     evaluations = suite.get('rule_evaluations') or []
-    if not any(sanctioned(evaluation) for evaluation in evaluations):
-        raise ValueError(f'The {TAG_CREATION_RULESET!r} rule was not enforced on {ref}')
+    if not any(release_checks(evaluation) for evaluation in evaluations):
+        raise ValueError(f'The {TAG_CHECKS_RULESET!r} rule was not enforced on {ref}')
     for evaluation in evaluations:
-        if evaluation.get('result') != 'pass' and not sanctioned(evaluation):
+        if evaluation.get('result') != 'pass':
             source = evaluation.get('rule_source') or {}
-            raise ValueError(f'{ref} bypassed an unsanctioned rule: {evaluation.get("rule_type")} '
+            raise ValueError(f'{ref} bypassed a rule: {evaluation.get("rule_type")} '
                              f'from {source.get("name") or source.get("type")}')
-    if suite.get('result') not in ('pass', 'bypass'):
+    if suite.get('result') != 'pass':
         raise ValueError(f'Unexpected rule result for {ref}: {suite.get("result")!r}')
-    return suite['result']
 
 
 def bump(root, target, check=False):
@@ -132,7 +132,7 @@ def main():
     parser.add_argument('--version')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--verify-tag-push', metavar='TAG',
-                        help='verify the pushed tag used only the sanctioned creation bypass')
+                        help='verify the pushed tag passed its commit checks and bypassed no rule')
     args = parser.parse_args()
     if sum(map(bool, (args.tag, args.version, args.verify_tag_push))) > 1:
         parser.error('--tag, --version, and --verify-tag-push cannot be combined')
@@ -147,10 +147,8 @@ def main():
                                        text=True).strip() != 'tag':
                 raise ValueError(f'{tag} is not an annotated tag')
             actor = gh_json('user')['login']
-            result = verify_tag_push(tag, obj, actor)
-            print(f'Verified tag push {tag} by {actor}: {result}, '
-                  f'only {TAG_CREATION_RULESET!r} bypassed' if result == 'bypass' else
-                  f'Verified tag push {tag} by {actor}: no rule bypassed')
+            verify_tag_push(tag, obj, actor)
+            print(f'Verified tag push {tag} by {actor}: no rule bypassed')
             return
         check_tracked_outputs(ROOT)
         if args.version:
