@@ -35,10 +35,9 @@ repository's [MIT License](LICENSE) does not relicense them.
 Ask the coding agent to `run release-it`. An explicit request authorizes version preparation,
 validation, commit, push, protected PR merge, annotated tag push, and GitHub Release publication.
 It does not authorize moving/deleting tags, bypassing protection, or publishing to npm.
-The single sanctioned exception is creating the new release tag: the **Restrict release tag
-creation** ruleset blocks release tag creation, and rulesets have no allowlist of creators, so
-the maintainer is admitted through its bypass list and GitHub logs "Bypassed rule violations"
-for that push. That bypass is verified, never assumed, and no other rule may be bypassed.
+The **Release commit checks** ruleset lets a release tag be created only on a commit whose
+required checks passed, and **Immutable release tags** stops it being moved or deleted. Neither
+has a bypass list, so a release push that logs "Bypassed rule violations" is a failure.
 
 Start with clean `main` exactly synchronized to `origin/main`. Inspect authentication,
 remote identity, open PRs, tags and existing releases. Deliver pending authorized changes
@@ -92,8 +91,8 @@ tag-push verification accepts it: the rule-suite record names the maintainer.
 Require an annotated tag whose peeled SHA equals the verified merge SHA. The tag-push
 verification reads GitHub's rule-suite record for the tag and fails unless exactly one
 accepted push created this annotated tag object, the authenticated maintainer pushed it,
-the creation restriction was enforced, and no rule other than that creation restriction was
-bypassed. A failure is a stop: the tag stays immutable, so investigate before publishing.
+the release commit checks were enforced and passed, and no rule was bypassed. A failure is
+a stop: the tag stays immutable, so investigate before publishing.
 Select the push-triggered `Verify Release` run for that exact tag and SHA, wait for success, and
 read back its event, head SHA, conclusion, and URL. Require the `Secret scan` and
 `Institutional data` tag checks on that exact SHA before publishing. Verify Release validates metadata,
