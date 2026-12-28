@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: Install checksum-pinned Gitleaks 8.30.1
         run: |
           set -euo pipefail
@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: Run disclosure-gate regression tests
         run: python3 -m unittest discover -s tests -p test_institutional_scan.py -v
       - name: Scan index, historical trees, refs, and all commit and tag metadata

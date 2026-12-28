@@ -16,7 +16,7 @@ git config --local core.hooksPath .githooks
 bash scripts/check-disclosure.sh
 ```
 
-Gitleaks **8.30.1**, Git, Bash, and Python 3.10+ must be available. The hook fails when a
+Gitleaks **8.30.1**, Git, Bash, and Python 3.11+ must be available. The hook fails when a
 scanner or policy is missing; it never installs tools during a push. Do not use `--no-verify`
 or relax a rule to publish a finding. The hook is supplied but is not enabled in this
 directory while it has no Git metadata. The scanners read Git objects and the index, so
