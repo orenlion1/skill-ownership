@@ -82,6 +82,20 @@ class DocsDriftFixture(unittest.TestCase):
     def test_conforming_fixture_passes(self):
         self.assertEqual(self.run_check(), [])
 
+    def test_policy_paths_outside_the_repository_are_refused(self):
+        outside = self.root.parent / f'{self.root.name}-outside.md'
+        outside.write_text(README_TEXT, encoding='utf-8')
+        self.addCleanup(outside.unlink)
+        relative = f'../{outside.name}'
+        for docs in ({'readme': relative},
+                     {'readme': str(outside)},
+                     {'routing_diagram': {'enabled': True, 'dot': relative}}):
+            with self.subTest(docs=docs):
+                policy = {**DOCS_POLICY, 'docs': {**DOCS_POLICY['docs'], **docs}}
+                self.policy_path.write_text(json.dumps(policy), encoding='utf-8')
+                errors = self.run_check()
+                self.assertTrue(any('inside the repository' in e for e in errors), errors)
+
     def test_incomplete_diagram_set_fails(self):
         (self.root / 'diagrams' / 'DIAGRAM-flow-light.png').unlink()
         errors = self.run_check()

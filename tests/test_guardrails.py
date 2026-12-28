@@ -214,6 +214,15 @@ class TokenPreservationTests(GuardrailFixture):
         self.assertTrue(any('bash scripts/check.sh' in error for error in errors), errors)
         self.assertTrue(any('30 seconds' in error for error in errors), errors)
 
+        for revision in ('--output=leak', '-h', '--all', 'HEAD:skills'):
+            with self.subTest(revision=revision), self.assertRaises(
+                    (ValueError, subprocess.CalledProcessError)) as caught:
+                guardrails.preservation_errors_from_git(self.root, revision, 'skills/alpha')
+            if isinstance(caught.exception, subprocess.CalledProcessError):
+                self.assertIn('rev-parse', caught.exception.cmd)
+        with self.assertRaisesRegex(ValueError, 'inside the repository'):
+            guardrails.preservation_errors_from_git(self.root, 'HEAD', '../elsewhere')
+
 
 if __name__ == '__main__':
     unittest.main()

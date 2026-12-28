@@ -236,6 +236,16 @@ class DispatcherFixture(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('tool --strict', err.getvalue())
 
+    def test_preserve_refuses_a_removals_file_outside_the_repository(self):
+        with tempfile.NamedTemporaryFile('w', suffix='.json') as outside:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = ownership.main(['preserve', '--repository', str(self.root),
+                                       '--base', 'HEAD', '--skill', 'skills/alpha',
+                                       '--removals', outside.name])
+        self.assertEqual(code, 1)
+        self.assertIn('inside the repository', err.getvalue())
+
 
 class RealTree(unittest.TestCase):
     def test_this_repository_passes_its_own_checks(self):
