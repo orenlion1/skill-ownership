@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import tempfile
+import threading
 import unittest
 
 
@@ -114,6 +116,25 @@ class TestConformingTree(DelegationFixture):
         self.assertEqual(report.concepts_checked, 3)
         self.assertEqual(report.callers_checked, 2)
         self.assertEqual([], report.failures)
+
+
+class TestPatternTimeLimit(DelegationFixture):
+    def test_a_runaway_pattern_fails_the_check_instead_of_hanging(self):
+        self.write_policy(owned_concepts=[{'id': 'runaway', 'pattern': r'(?:a+)+$'}])
+        (self.root / 'skills/owner-skill/notes.md').write_text('a' * 40 + '!\n')
+        self.checker.PATTERN_SECONDS = 0.2
+        previous = signal.getsignal(signal.SIGALRM)
+        failures = self.assertFailsRule('R7')
+        self.assertTrue(any('longer than 0.2 seconds' in f.message for f in failures), failures)
+        self.assertIs(signal.getsignal(signal.SIGALRM), previous)
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL)[0], 0)
+
+    def test_the_check_still_runs_outside_the_main_thread(self):
+        reports = []
+        thread = threading.Thread(target=lambda: reports.append(self.run_checker()))
+        thread.start()
+        thread.join()
+        self.assertEqual(reports, [[]])
 
 
 class TestR1ContractIntegrity(DelegationFixture):
