@@ -81,7 +81,10 @@ def diagram_bases(diagram_dir: Path, suffixes: list[str]) -> set[str]:
 
 def check(repository: Path, docs: dict, root_file: str) -> list[str]:
     errors: list[str] = []
-    diagram_dir = repository / docs['diagram_dir']
+    try:
+        diagram_dir = inside(repository, docs['diagram_dir'])
+    except ValueError as error:
+        return [str(error)]
     bases = diagram_bases(diagram_dir, docs['diagram_suffixes'])
     if not bases:
         errors.append(f'no diagram sets found under {diagram_dir}')

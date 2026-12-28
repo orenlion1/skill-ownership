@@ -28,6 +28,11 @@ class SkillValidationTests(unittest.TestCase):
     def test_valid_catalog_passes_and_counts_what_it_checked(self):
         self.assertEqual(skill_validation.check(self.root), ([], 1))
 
+    def test_catalog_outside_the_repository_is_refused(self):
+        errors, count = skill_validation.check(self.root / 'skills', '..')
+        self.assertEqual(count, 0)
+        self.assertIn('inside the repository', errors[0])
+
     def test_each_rule_fails_alone(self):
         cases = {
             'opening YAML frontmatter': '# Alpha\n',

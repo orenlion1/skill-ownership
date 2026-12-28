@@ -149,6 +149,17 @@ class AuditFixture(unittest.TestCase):
         self.assertEqual(audit.finding_count(report), 0)
         self.assertIn('No findings', audit.render_markdown(report))
 
+    def test_policy_paths_outside_the_repository_are_refused(self):
+        (self.root / 'policy').mkdir()
+        for change in ({'files': ['../AGENTS.md', 'CLAUDE.md']}, {'skills_dir': '..'}):
+            with self.subTest(change=change):
+                (self.root / 'policy/root-contract.json').write_text(
+                    json.dumps({'files': ['AGENTS.md', 'CLAUDE.md'], **change}))
+                with self.assertRaisesRegex(ValueError, 'inside the repository'):
+                    audit.audit(self.root)
+        with self.assertRaisesRegex(ValueError, 'inside the repository'):
+            ownership.skills_dir_of(self.root)
+
     def test_repository_without_root_files_fails_clearly(self):
         (self.root / 'AGENTS.md').unlink()
         (self.root / 'CLAUDE.md').unlink()
