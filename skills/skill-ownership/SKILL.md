@@ -3,7 +3,7 @@ name: skill-ownership
 description: "Audit a repository against skill ownership and refactor it toward a routing table with one skill per capability. Use when adopting, checking, or carrying the ownership contract."
 compatibility: "Requires Python 3.11+"
 metadata:
-  version: "0.1.24"
+  version: "0.1.25"
 ---
 
 # Skill Ownership
