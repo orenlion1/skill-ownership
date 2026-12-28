@@ -24,9 +24,9 @@ exact-SHA verification, and curated release read-back. Its maintainer skill is e
 under the same name, `skills/release-it`.
 
 The package has no npm runtime or development dependencies. Release validation uses
-Python 3.10+ (standard library only), Node.js 22+ for the pinned eval harness, Git, Bash,
+Python 3.11+ (standard library only), Node.js 22+ for the pinned eval harness, Git, Bash,
 Gitleaks 8.30.1 for the local disclosure gate, and GitHub CLI with repository and workflow
-access. CI uses Python 3.14 and immutable Action pins. No npm installation or npm
+access. CI uses Python 3.15, tests the 3.11 minimum, and uses immutable Action pins. No npm installation or npm
 publication is required. External CLIs and services retain their own licenses; the
 repository's [MIT License](LICENSE) does not relicense them.
 

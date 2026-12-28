@@ -65,7 +65,7 @@ update. It fits any *skill domain* — a repository of skills for one area of wo
 ## Quick start
 
 **You need** a coding agent that reads AGENTS.md or CLAUDE.md (such as Claude Code or Codex);
-Python 3.10+, Git and the GitHub CLI signed in (`gh auth status`);
+Python 3.11+, Git and the GitHub CLI signed in (`gh auth status`);
 [Skill Sync](https://github.com/orenlion1/skill-sync#quick-start) carried in the target
 repository; and a clean working tree.
 

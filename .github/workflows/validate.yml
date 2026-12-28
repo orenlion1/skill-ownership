@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  tests:
-    name: Tests
+  suite:
+    name: Test suite
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -22,6 +22,32 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: Validate metadata and run all repository and skill checks
         run: bash scripts/check.sh
+
+  # The oldest Python this repository supports; tests/test_python_minimum.py keeps the wording in step.
+  minimum:
+    name: Minimum Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: bash scripts/check.sh
+
+  # Branch rules require "Tests". A skipped job would count as passing, so always run and compare.
+  tests:
+    name: Tests
+    if: always()
+    needs: [suite, minimum]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = 'success success'
