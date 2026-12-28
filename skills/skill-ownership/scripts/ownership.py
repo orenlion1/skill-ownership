@@ -70,7 +70,9 @@ def check_skill_validation(repository: Path) -> tuple[list[str], str]:
 def skills_dir_of(repository: Path) -> str:
     policy = repository / ROOT_POLICY
     if policy.is_file():
-        return json.loads(policy.read_text(encoding='utf-8')).get('skills_dir', 'skills')
+        skills_dir = json.loads(policy.read_text(encoding='utf-8')).get('skills_dir', 'skills')
+        root_contract.inside(repository, skills_dir)
+        return skills_dir
     return 'skills'
 
 

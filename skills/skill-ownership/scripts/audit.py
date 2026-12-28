@@ -80,8 +80,10 @@ def root_settings(repository: Path) -> tuple[list[str], str, str, list[str]]:
             if not (isinstance(reviewed, list) and all(isinstance(s, str) for s in reviewed)):
                 reviewed = []
             if isinstance(files, list) and files and all(isinstance(f, str) for f in files):
-                return (files, policy.get('ownership_clause') or CLAUSE,
-                        policy.get('skills_dir') or 'skills', reviewed)
+                skills_dir = policy.get('skills_dir') or 'skills'
+                for path in [*files, skills_dir]:
+                    docs_contract.inside(repository, path)
+                return files, policy.get('ownership_clause') or CLAUSE, skills_dir, reviewed
     return ([name for name in DEFAULT_ROOT_FILES if (repository / name).is_file()],
             CLAUSE, 'skills', [])
 

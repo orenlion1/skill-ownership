@@ -82,6 +82,20 @@ class RootDriftFixture(unittest.TestCase):
     def test_conforming_fixture_passes(self):
         self.assertEqual(self.run_check(), [])
 
+    def test_policy_paths_outside_the_repository_are_refused(self):
+        with tempfile.TemporaryDirectory(dir=self.root.parent) as outside:
+            (Path(outside) / 'AGENTS.md').write_text(ROOT_TEXT, encoding='utf-8')
+            (Path(outside) / 'alpha').mkdir()
+            relative = f'../{Path(outside).name}'
+            for change in ({'files': [f'{relative}/AGENTS.md', 'CLAUDE.md']},
+                           {'files': ['AGENTS.md', f'{outside}/AGENTS.md']},
+                           {'skills_dir': relative}, {'skills_dir': outside}):
+                with self.subTest(change=change):
+                    self.policy_path.write_text(json.dumps({**POLICY, **change}),
+                                                encoding='utf-8')
+                    errors = self.run_check()
+                    self.assertTrue(any('inside the repository' in e for e in errors), errors)
+
     def test_reintroduced_workflow_section_fails(self):
         self.write_roots(ROOT_TEXT + '\n## Report Evidence\n\nFull workflow text.\n')
         errors = self.run_check()

@@ -89,6 +89,7 @@ class DocsDriftFixture(unittest.TestCase):
         relative = f'../{outside.name}'
         for docs in ({'readme': relative},
                      {'readme': str(outside)},
+                     {'diagram_dir': '..'},
                      {'routing_diagram': {'enabled': True, 'dot': relative}}):
             with self.subTest(docs=docs):
                 policy = {**DOCS_POLICY, 'docs': {**DOCS_POLICY['docs'], **docs}}
