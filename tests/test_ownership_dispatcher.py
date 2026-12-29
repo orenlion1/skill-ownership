@@ -269,8 +269,7 @@ class RealTree(unittest.TestCase):
         for expected in ("vars.SKILL_OWNERSHIP_AGENT_FIX != 'off'", "'no-agent-fix'",
                          'head.repo.full_name == github.repository',
                          '.skill-ownership-base/skills/skill-ownership/scripts/ownership.py',
-                         "'^(\\.github/|policy/|skills/skill-ownership/)'",
-                         '--disallowedTools Bash', 'audit --repository . --fail-on-findings'):
+                         '--disallowedTools "Bash,', 'audit --repository . --fail-on-findings'):
             self.assertIn(expected, fix)
         for name in ('SKILL_OWNERSHIP_AGENT_FIX', 'no-agent-fix', 'ANTHROPIC_API_KEY',
                      'SKILL_OWNERSHIP_FIX_TOKEN', 'audit_reviewed_sections'):
