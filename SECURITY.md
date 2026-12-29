@@ -154,8 +154,10 @@ Replacement refs, local secret files and any Gitleaks version other than 8.30.1 
 ## Dependabot merges
 
 [Merge Dependabot updates](.github/workflows/merge-dependabot.yml) merges Dependabot pull requests
-without a review once every required check passes. It runs only `main`'s own script, never pull
-request code, and refuses a pull request that holds anyone else's commits. A daily run fails, and
-GitHub emails the owner, when one cannot merge.
+without a review once every check passes, including checks the branch rules don't require. It runs
+only `main`'s own script, never pull request code, and refuses a pull request unless Dependabot
+wrote every commit and GitHub signed it. A daily run fails, and GitHub emails the owner, when one
+cannot merge. GitHub starts no push workflows for these merges, so the merged commit on `main` has
+no checks of its own; a release needs its usual preparation pull request.
 [CODEOWNERS](.github/CODEOWNERS) leaves the files Dependabot updates unowned for
 this, including the workflows. Restore those owners before giving anyone else write access.
