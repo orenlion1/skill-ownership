@@ -18,7 +18,7 @@ from pathlib import Path
 
 README_DIAGRAM = re.compile(r'\(((?:[a-z0-9_-]+/)*DIAGRAM-[A-Za-z0-9._-]+)\)|'
                             r'(?:src|srcset)="((?:[a-z0-9_-]+/)*DIAGRAM-[A-Za-z0-9._-]+)"')
-HEADING = re.compile(r'^#{2,3} (.+?)\s*$', re.MULTILINE)
+HEADING = re.compile(r'^#{2,3} (.*\S|.)', re.MULTILINE)
 ROUTING_LINK = re.compile(r'\]\(skills/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md\)')
 
 

@@ -18,9 +18,9 @@ import re
 import sys
 from pathlib import Path
 
-HEADING = re.compile(r'^## (.+?)\s*$', re.MULTILINE)
+HEADING = re.compile(r'^## (.*\S|.)', re.MULTILINE)
 TITLE = re.compile(r'^# \S')
-ANY_HEADING = re.compile(r'^#{1,6} (.+?)\s*$', re.MULTILINE)
+ANY_HEADING = re.compile(r'^#{1,6} (.*\S|.)', re.MULTILINE)
 ROUTING_LINK = re.compile(r'\]\(skills/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md\)')
 
 

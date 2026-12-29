@@ -33,7 +33,7 @@ CLAUSE = ('This document routes requests to their owners. Each owner holds its w
 DEFAULT_ROOT_FILES = ('AGENTS.md', 'CLAUDE.md')
 ROOT_POLICY = 'policy/root-contract.json'
 ADVISORY_SKILL_BYTES = 16 * 1024
-SECTION = re.compile(r'^## (.+?)\s*$', re.MULTILINE)
+SECTION = re.compile(r'^## (.*\S|.)', re.MULTILINE)
 ROUTING_LINK = re.compile(r'\]\((?:\./)?([A-Za-z0-9_./-]+)/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md\)')
 ORDERED_ITEM = re.compile(r'^\s*\d+[.)]\s+')
 BULLET = re.compile(r'^\s*[-*+]\s+(\S+)')
@@ -227,7 +227,7 @@ def blocking_count(report: dict) -> int:
 
 REFACTOR = 'skills/skill-ownership/references/refactor.md'
 AGENT_REQUEST = 'Refactor the root files into a routing table'
-DESCRIPTION = re.compile(r'^description:\s*(.+)$', re.MULTILINE)
+DESCRIPTION = re.compile(r'^description:(.*)', re.MULTILINE)
 
 
 def _routing_row(repository: Path, path: str) -> str:
