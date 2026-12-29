@@ -89,8 +89,10 @@ It runs by default once adopted. To adopt it:
 Pull request text can carry instructions aimed at the agent, so the two jobs stay separate.
 The agent's job has a read-only token and file tools scoped to the checkout; never give it a
 write permission or a bare `Read`, `Edit` or `Write` rule, which also reach the runner's own
-files. The push job never runs the agent and treats its patch as untrusted. A repository that
-adopted an earlier single-job template should replace it.
+files. The push job never runs the agent and treats its patch as untrusted.
+
+The [`workflow-copies` check](carrying.md#what-the-workflow-copies-check-enforces) fails while
+the copy differs from the carried template, so later fixes reach it with each update.
 
 Its limits are deliberate. It skips forks, which get no secrets. It audits with the base
 branch's copy of the checks, so a pull request cannot weaken its own gate, and it does
