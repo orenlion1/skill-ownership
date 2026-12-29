@@ -7,3 +7,5 @@
 /scripts/scan-* @orenlion1
 /scripts/test_secret_scan.py @orenlion1
 /tests/test_institutional_scan.py @orenlion1
+# Dependabot updates only these files. They have no owner, so its pull requests can merge without a review.
+/.github/workflows/
