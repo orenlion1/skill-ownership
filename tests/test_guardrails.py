@@ -4,10 +4,14 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/skill-ownership/scripts'))
+import audit  # noqa: E402
+import docs_contract  # noqa: E402
 import guardrails  # noqa: E402
+import root_contract  # noqa: E402
 
 DESCRIPTION = '"Does alpha work for a repository. Use when alpha work is requested."'
 LONG_RULE = ('Always resolve the destination from the explicit user choice first, then the '
@@ -222,6 +226,27 @@ class TokenPreservationTests(GuardrailFixture):
                 self.assertIn('rev-parse', caught.exception.cmd)
         with self.assertRaisesRegex(ValueError, 'inside the repository'):
             guardrails.preservation_errors_from_git(self.root, 'HEAD', '../elsewhere')
+
+
+class HeadingTests(unittest.TestCase):
+    def test_heading_anchors_ignore_closing_signs_and_extra_space(self):
+        self.assertEqual(guardrails.anchors('# One  \n##  Two ##\n### Two\n#Not a heading\n## ##\n'),
+                         {'one', 'two', 'two-1'})
+
+    def test_heading_patterns_keep_titles_and_stay_fast_on_long_lines(self):
+        text = '## One \t\n\n## Two words\r\n##  \n### Three\n'
+        self.assertEqual(root_contract.HEADING.findall(text), ['One', 'Two words', ' '])
+        self.assertEqual(audit.SECTION.findall(text), ['One', 'Two words', ' '])
+        self.assertEqual(docs_contract.HEADING.findall(text), ['One', 'Two words', ' ', 'Three'])
+        self.assertEqual(root_contract.ANY_HEADING.findall(text), ['One', 'Two words', ' ', 'Three'])
+        # The old patterns took time proportional to the square of this run of spaces.
+        padded = '## x' + ' ' * 500_000 + 'x'
+        started = time.monotonic()
+        for pattern in (root_contract.HEADING, root_contract.ANY_HEADING, audit.SECTION,
+                        docs_contract.HEADING, guardrails.HEADING):
+            self.assertIsNotNone(pattern.match(padded))
+        audit.DESCRIPTION.search('description:' + padded)
+        self.assertLess(time.monotonic() - started, 5)
 
 
 if __name__ == '__main__':

@@ -30,7 +30,7 @@ MAX_BYTES = 1024 * 1024
 FENCE = re.compile(r'^\s*(```|~~~)')
 INLINE_CODE = re.compile(r'`([^`\n]+)`')
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+')
-HEADING = re.compile(r'^#{1,6}\s+(.+?)\s*#*\s*$')
+HEADING = re.compile(r'^#{1,6}\s(.*)')
 LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
 EXPLICIT_ANCHOR = re.compile(r'<a\s+(?:id|name)="([^"]+)"')
@@ -184,9 +184,11 @@ def anchors(text: str) -> set[str]:
     found, seen = set(EXPLICIT_ANCHOR.findall(text)), {}
     for line in split_code(text)[0]:
         match = HEADING.match(line)
-        if not match:
+        # Markdown allows closing number signs after the title.
+        title = match.group(1).rstrip().rstrip('#').strip() if match else ''
+        if not title:
             continue
-        base = slug(match.group(1))
+        base = slug(title)
         count = seen.get(base, 0)
         seen[base] = count + 1
         found.add(base if count == 0 else f'{base}-{count}')
