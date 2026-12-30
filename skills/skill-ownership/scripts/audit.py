@@ -74,16 +74,29 @@ def _string_list(value):
     return isinstance(value, list) and bool(value) and all(isinstance(s, str) for s in value)
 
 
+def _policy_path(repository: Path, value: str) -> str:
+    """Select existing checkout entries without following policy-controlled symlinks."""
+    if not isinstance(value, str) or not value or Path(value).is_absolute():
+        raise ValueError('expected a relative path inside the repository')
+    current = repository
+    for part in Path(value).parts:
+        entry = next((item for item in current.iterdir() if item.name == part), None)
+        if entry is None or entry.is_symlink():
+            raise ValueError(f'{value}: expected a non-symlink path inside the repository')
+        current = entry
+    if current == repository:
+        raise ValueError('expected a child path inside the repository')
+    return current.relative_to(repository).as_posix()
+
+
 def root_settings(repository: Path) -> tuple[list[str], str, str, list[str]]:
     """Root files, clause, skills directory and reviewed sections: from the policy when present."""
     policy_path = repository / ROOT_POLICY
     policy = json.loads(guardrails.read_regular(policy_path)) if policy_path.is_file() else {}
     if isinstance(policy, dict) and _string_list(policy.get('files')):
-        files = policy['files']
+        files = [_policy_path(repository, name) for name in policy['files']]
         reviewed = policy.get('audit_reviewed_sections')
-        skills_dir = policy.get('skills_dir') or 'skills'
-        for path in [*files, skills_dir]:
-            docs_contract.inside(repository, path)
+        skills_dir = _policy_path(repository, policy.get('skills_dir') or 'skills')
         return files, policy.get('ownership_clause') or CLAUSE, skills_dir, (
             reviewed if _string_list(reviewed) else [])
     return ([name for name in DEFAULT_ROOT_FILES if (repository / name).is_file()],
