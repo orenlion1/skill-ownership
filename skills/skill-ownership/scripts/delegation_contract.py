@@ -35,6 +35,83 @@ class PolicyError(Exception):
     """The policy itself cannot be trusted, so nothing downstream may be claimed."""
 
 
+def _validate_patterns_and_exemptions(policy):
+    compile_pattern(policy['contract_forbidden_numeric'], 'contract_forbidden_numeric')
+    compile_pattern(policy['delegation_signature'], 'delegation_signature')
+    if not isinstance(policy['required_caller_sentinel'], str) \
+            or not policy['required_caller_sentinel'].strip():
+        raise PolicyError('required_caller_sentinel must be a non-empty sentence')
+    if not isinstance(policy['exemptions'], list):
+        raise PolicyError('exemptions must be a list')
+    for exemption in policy['exemptions']:
+        if not isinstance(exemption, dict) or not exemption.get('path') \
+                or not exemption.get('reason'):
+            raise PolicyError('each exemption needs a path and a stated reason')
+
+
+def _validate_declaration(declaration):
+    if (not isinstance(declaration, dict) or set(declaration) != {'path', 'reason'}
+            or not all(isinstance(value, str) and value.strip()
+                       for value in declaration.values())):
+        raise PolicyError('each caller_no_bound declaration needs a path and stated reason')
+
+
+def _validate_declarations(policy, callers):
+    declarations = policy['caller_no_bound']
+    if not isinstance(declarations, list):
+        raise PolicyError('caller_no_bound must be a list of path/reason declarations')
+    seen = set()
+    for declaration in declarations:
+        _validate_declaration(declaration)
+        caller = declaration['path']
+        if caller not in callers or caller in seen or caller in policy['caller_bounds']:
+            raise PolicyError('caller_no_bound names an unknown, duplicate or bounded caller: %s'
+                              % caller)
+        seen.add(caller)
+
+
+def _validate_bounds(policy, callers):
+    if not isinstance(policy['caller_owned_tokens'], list) or not all(
+            isinstance(token, str) and token for token in policy['caller_owned_tokens']):
+        raise PolicyError('caller_owned_tokens must be a list of tokens')
+    if not isinstance(policy['caller_bounds'], dict) or not all(
+            isinstance(key, str) and isinstance(value, str)
+            for key, value in policy['caller_bounds'].items()):
+        raise PolicyError('caller_bounds must map a caller path to a pattern')
+    for caller, pattern in policy['caller_bounds'].items():
+        if caller not in callers:
+            raise PolicyError('caller_bounds names an unregistered caller: %s' % caller)
+        compile_pattern(pattern, 'caller bound for %s' % caller)
+
+
+def _validate_concepts(policy):
+    concepts = policy['owned_concepts']
+    if not isinstance(concepts, list) or not concepts:
+        raise PolicyError('owned_concepts must be a non-empty list')
+    identifiers = []
+    for concept in concepts:
+        if not isinstance(concept, dict) or 'id' not in concept or 'pattern' not in concept:
+            raise PolicyError('each owned concept needs an id and a pattern')
+        identifiers.append(concept['id'])
+        compile_pattern(concept['pattern'], 'owned concept %r' % concept['id'])
+    duplicates = sorted({i for i in identifiers if identifiers.count(i) > 1})
+    if duplicates:
+        raise PolicyError('duplicate owned-concept id(s): %s' % ', '.join(duplicates))
+
+
+def _callers(policy):
+    callers = policy['callers']
+    if not isinstance(callers, list) or not all(
+            isinstance(caller, str) and caller for caller in callers):
+        raise PolicyError('callers must be a list of paths')
+    if len(callers) < 2:
+        raise PolicyError('a shared contract needs at least two registered callers, found %d'
+                          % len(callers))
+    if len(set(callers)) != len(callers):
+        raise PolicyError('duplicate caller entries')
+    return callers
+
+
 def load_policy(path):
     try:
         policy = json.loads(Path(path).read_text())
@@ -49,63 +126,11 @@ def load_policy(path):
         raise PolicyError('policy missing required key(s): %s' % ', '.join(sorted(missing)))
     if not isinstance(policy['contract'], str) or not policy['contract']:
         raise PolicyError('contract must be a non-empty path')
-    callers = policy['callers']
-    if not isinstance(callers, list) or not all(
-            isinstance(caller, str) and caller for caller in callers):
-        raise PolicyError('callers must be a list of paths')
-    if len(callers) < 2:
-        raise PolicyError('a shared contract needs at least two registered callers, found %d'
-                          % len(callers))
-    if len(set(callers)) != len(callers):
-        raise PolicyError('duplicate caller entries')
-    concepts = policy['owned_concepts']
-    if not isinstance(concepts, list) or not concepts:
-        raise PolicyError('owned_concepts must be a non-empty list')
-    identifiers = []
-    for concept in concepts:
-        if not isinstance(concept, dict) or 'id' not in concept or 'pattern' not in concept:
-            raise PolicyError('each owned concept needs an id and a pattern')
-        identifiers.append(concept['id'])
-        compile_pattern(concept['pattern'], 'owned concept %r' % concept['id'])
-    duplicates = sorted({i for i in identifiers if identifiers.count(i) > 1})
-    if duplicates:
-        raise PolicyError('duplicate owned-concept id(s): %s' % ', '.join(duplicates))
-    if not isinstance(policy['caller_owned_tokens'], list) or not all(
-            isinstance(token, str) and token for token in policy['caller_owned_tokens']):
-        raise PolicyError('caller_owned_tokens must be a list of tokens')
-    if not isinstance(policy['caller_bounds'], dict) or not all(
-            isinstance(key, str) and isinstance(value, str)
-            for key, value in policy['caller_bounds'].items()):
-        raise PolicyError('caller_bounds must map a caller path to a pattern')
-    for caller, pattern in policy['caller_bounds'].items():
-        if caller not in callers:
-            raise PolicyError('caller_bounds names an unregistered caller: %s' % caller)
-        compile_pattern(pattern, 'caller bound for %s' % caller)
-    declarations = policy['caller_no_bound']
-    if not isinstance(declarations, list):
-        raise PolicyError('caller_no_bound must be a list of path/reason declarations')
-    seen = set()
-    for declaration in declarations:
-        if (not isinstance(declaration, dict) or set(declaration) != {'path', 'reason'}
-                or not all(isinstance(value, str) and value.strip()
-                           for value in declaration.values())):
-            raise PolicyError('each caller_no_bound declaration needs a path and stated reason')
-        caller = declaration['path']
-        if caller not in callers or caller in seen or caller in policy['caller_bounds']:
-            raise PolicyError('caller_no_bound names an unknown, duplicate or bounded caller: %s'
-                              % caller)
-        seen.add(caller)
-    compile_pattern(policy['contract_forbidden_numeric'], 'contract_forbidden_numeric')
-    compile_pattern(policy['delegation_signature'], 'delegation_signature')
-    if not isinstance(policy['required_caller_sentinel'], str) \
-            or not policy['required_caller_sentinel'].strip():
-        raise PolicyError('required_caller_sentinel must be a non-empty sentence')
-    if not isinstance(policy['exemptions'], list):
-        raise PolicyError('exemptions must be a list')
-    for exemption in policy['exemptions']:
-        if not isinstance(exemption, dict) or not exemption.get('path') \
-                or not exemption.get('reason'):
-            raise PolicyError('each exemption needs a path and a stated reason')
+    callers = _callers(policy)
+    _validate_concepts(policy)
+    _validate_bounds(policy, callers)
+    _validate_declarations(policy, callers)
+    _validate_patterns_and_exemptions(policy)
     return policy
 
 
@@ -186,7 +211,7 @@ def check_contract(root, policy, failures):
     return text
 
 
-def check_contract_scope(root, policy, contract_text, failures):
+def check_contract_scope(policy, contract_text, failures):
     """R4, contract half: the contract may not take over what a caller owns."""
     owned = re.compile('|'.join(r'\b%s\b' % re.escape(token)
                                 for token in policy['caller_owned_tokens']))
@@ -203,6 +228,46 @@ def check_contract_scope(root, policy, contract_text, failures):
                                     % (policy['contract'], number)))
 
 
+def _links_to_contract(path, text, contract_absolute):
+    for target in LINK.findall(text):
+        if target.startswith(('http://', 'https://', '#')):
+            continue
+        candidate = (path.parent / target.split('#', 1)[0])
+        try:
+            if candidate.resolve() == contract_absolute and candidate.is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _check_concepts(files, compiled, root, policy, failures):
+    applied = set()
+    for path, text in files:
+        lines = text.splitlines()
+        for concept, pattern in compiled:
+            applied.add(concept)
+            for number, line in enumerate(lines, 1):
+                if pattern.search(line):
+                    failures.append(Failure('R3', '%s:%d — concept %s is owned by %s'
+                                            % (relative(root, path), number, concept,
+                                               policy['contract'])))
+    return applied
+
+
+def _check_links(files, contract_absolute, caller, policy, failures):
+    linked = False
+    for path, text in files:
+        if path.suffix != '.md':
+            continue
+        if _links_to_contract(path, text, contract_absolute):
+            linked = True
+            break
+    if not linked:
+        failures.append(Failure('R2', '%s — no relative link to %s resolves on disk from this '
+                                      'caller' % (caller, policy['contract'])))
+
+
 def check_caller(root, policy, caller, contract_absolute, compiled, failures):
     """Check one caller. Returns the concept ids actually applied, or None when not checked."""
     directory = root / caller
@@ -216,36 +281,12 @@ def check_caller(root, policy, caller, contract_absolute, compiled, failures):
                                       'rules were not checked' % caller))
         return None
 
-    linked = False
-    for path, text in files:
-        if path.suffix != '.md':
-            continue
-        for target in LINK.findall(text):
-            if target.startswith(('http://', 'https://', '#')):
-                continue
-            candidate = (path.parent / target.split('#', 1)[0])
-            try:
-                if candidate.resolve() == contract_absolute and candidate.is_file():
-                    linked = True
-            except OSError:
-                continue
-    if not linked:
-        failures.append(Failure('R2', '%s — no relative link to %s resolves on disk from this '
-                                      'caller' % (caller, policy['contract'])))
+    _check_links(files, contract_absolute, caller, policy, failures)
 
-    applied = set()
-    for path, text in files:
-        lines = text.splitlines()
-        for concept, pattern in compiled:
-            applied.add(concept)
-            for number, line in enumerate(lines, 1):
-                if pattern.search(line):
-                    failures.append(Failure('R3', '%s:%d — concept %s is owned by %s'
-                                            % (relative(root, path), number, concept,
-                                               policy['contract'])))
+    applied = _check_concepts(files, compiled, root, policy, failures)
 
-    sentinel = policy['required_caller_sentinel']
-    if not any(sentinel in text for _, text in files):
+    required_text = policy['required_caller_sentinel']
+    if not any(required_text in text for _, text in files):
         failures.append(Failure('R5', '%s — missing the verbatim co-copy sentinel' % caller))
 
     bound = policy['caller_bounds'].get(caller)
@@ -262,18 +303,7 @@ def check_caller(root, policy, caller, contract_absolute, compiled, failures):
     return frozenset(applied)
 
 
-def check_registry(root, policy, failures):
-    """R6: a skill that delegates must be registered as the owner, a caller, or an exemption."""
-    registered = set(policy['callers'])
-    registered.update(exemption['path'] for exemption in policy['exemptions'])
-    owner_parts = Path(policy['contract']).parts[:2]
-    if len(owner_parts) == 2:
-        registered.add('/'.join(owner_parts))
-    signature = re.compile(policy['delegation_signature'])
-    skills = root / 'skills'
-    if not skills.is_dir():
-        return
-
+def _check_signature(root, policy, signature, failures):
     # Registry soundness: a signature that cannot detect a caller already registered would not
     # have detected that caller in the first place, so it is too narrow to enforce R6 at all.
     for caller in policy['callers']:
@@ -284,6 +314,9 @@ def check_registry(root, policy, failures):
             failures.append(Failure('R6', '%s — the delegation signature %r does not match this '
                                           'registered caller, so it could not have detected it'
                                     % (caller, policy['delegation_signature'])))
+
+
+def _check_unregistered(root, skills, registered, signature, failures):
     for directory in sorted(p for p in skills.iterdir() if p.is_dir() and not p.is_symlink()):
         name = 'skills/' + directory.name
         if name in registered:
@@ -296,6 +329,22 @@ def check_registry(root, policy, failures):
                                               'exemption'
                                         % (name, relative(root, path))))
                 break
+
+
+def check_registry(root, policy, failures):
+    """R6: a skill that delegates must be registered as the owner, a caller, or an exemption."""
+    registered = set(policy['callers'])
+    registered.update(exemption['path'] for exemption in policy['exemptions'])
+    owner_parts = Path(policy['contract']).parts[:2]
+    if len(owner_parts) == 2:
+        registered.add('/'.join(owner_parts))
+    signature = re.compile(policy['delegation_signature'])
+    skills = root / 'skills'
+    if not skills.is_dir():
+        return
+
+    _check_signature(root, policy, signature, failures)
+    _check_unregistered(root, skills, registered, signature, failures)
 
 
 def audit(root, policy_path=None):
@@ -326,7 +375,7 @@ def apply_rules(root, policy, failures):
     contract_text = check_contract(root, policy, failures)
     contract_absolute = (root / policy['contract']).resolve()
     if contract_text is not None:
-        check_contract_scope(root, policy, contract_text, failures)
+        check_contract_scope(policy, contract_text, failures)
 
     compiled = [(concept['id'], re.compile(concept['pattern']))
                 for concept in policy['owned_concepts']]

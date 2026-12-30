@@ -20,7 +20,7 @@ STRUCTURE_SOURCE = ('https://platform.claude.com/docs/en/agents-and-tools/agent-
                     'overview#skill-structure')
 RESERVED_WORDS = frozenset({'anthropic', 'claude'})
 VAGUE_NAMES = frozenset({'helper', 'utils', 'tools', 'documents', 'data', 'files'})
-PLACEHOLDER = re.compile(r'\[TODO(?:[:\]])|\bTBD\b|\bYOUR_[A-Z_]+\b', re.IGNORECASE)
+PLACEHOLDER = re.compile(r'\[TODO[:\]]|\bTBD\b|\bYOUR_[A-Z_]+\b', re.IGNORECASE)
 
 
 def unquote(value: str) -> str:

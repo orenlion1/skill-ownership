@@ -72,7 +72,7 @@ def declared_version(path: Path) -> str:
 def frontmatter_errors(path: Path) -> list[str]:
     try:
         declared_version(path)
-    except (OSError, ValueError, UnicodeError) as error:
+    except (OSError, ValueError) as error:
         return [str(error)]
     return []
 
@@ -88,21 +88,31 @@ def set_version(path: Path, version: str) -> None:
     path.write_text(''.join(lines), encoding='utf-8')
 
 
+def _add_packages(lock, carried):
+    for package in lock['packages']:
+        if package in carried or package == PACKAGE:
+            raise ValueError('duplicate or native package in carried locks')
+        carried.add(package)
+
+
+def _carried_packages(repository):
+    carried = set()
+    lock_directory = repository / LOCK_DIRECTORY
+    if not lock_directory.exists():
+        return carried
+    if lock_directory.is_symlink() or not lock_directory.is_dir():
+        raise ValueError('invalid carried lock directory')
+    for pin in sorted(lock_directory.glob('*.json')):
+        lock = load_lock(pin)
+        _add_packages(lock, carried)
+    return carried
+
+
 def skill_files(repository: Path, skills_dir: str = 'skills') -> list[Path]:
     catalog = repository / skills_dir
     if catalog.is_symlink() or not catalog.is_dir():
         return []
-    carried = set()
-    lock_directory = repository / LOCK_DIRECTORY
-    if lock_directory.exists():
-        if lock_directory.is_symlink() or not lock_directory.is_dir():
-            raise ValueError('invalid carried lock directory')
-        for pin in sorted(lock_directory.glob('*.json')):
-            lock = load_lock(pin)
-            for package in lock['packages']:
-                if package in carried or package == PACKAGE:
-                    raise ValueError('duplicate or native package in carried locks')
-                carried.add(package)
+    carried = _carried_packages(repository)
     return sorted(p / 'SKILL.md' for p in catalog.iterdir()
                   if p.is_dir() and not p.name.startswith('.') and p.name not in carried)
 
@@ -124,7 +134,7 @@ def agreement_errors(repository: Path, tag: str | None = None) -> tuple[list[str
         name = f'skills/{skill.parent.name}'
         try:
             declared = declared_version(skill)
-        except (OSError, ValueError, UnicodeError) as error:
+        except (OSError, ValueError) as error:
             errors.append(str(error))
             continue
         if declared != version:
@@ -160,6 +170,38 @@ def safe_relative(path: str) -> bool:
             and str(pure) == path)
 
 
+def _validate_adaptations(path, lock, files):
+    adaptations = lock['local_adaptations']
+    if not isinstance(adaptations, list):
+        raise ValueError(f'{path.name}: lock local_adaptations must be a list')
+    for entry in adaptations:
+        if (not isinstance(entry, dict) or set(entry) != {'path', 'reason'}
+                or not isinstance(entry['path'], str) or entry['path'] not in files
+                or not isinstance(entry['reason'], str) or not entry['reason'].strip()):
+            raise ValueError(f'{path.name}: lock local_adaptations entries need a locked '
+                             'path and a nonempty reason')
+
+
+def _lock_files(path, lock):
+    files = lock['files']
+    if not isinstance(files, dict) or not files:
+        raise ValueError(f'{path.name}: lock files must be a nonempty object')
+    for name, spec in files.items():
+        if (not isinstance(name, str) or not safe_relative(name) or not isinstance(spec, dict)
+                or set(spec) != {'sha256', 'mode'} or not isinstance(spec['sha256'], str)
+                or not re.fullmatch(r'[0-9a-f]{64}', spec['sha256'])
+                or spec['mode'] not in (0o644, 0o755)):
+            raise ValueError(f'{path.name}: invalid lock file entry: {name!r}')
+    return files
+
+
+def _validate_names(path, lock):
+    for key in ('roots', 'packages'):
+        if (not isinstance(lock[key], list) or not lock[key]
+                or not all(isinstance(value, str) for value in lock[key])):
+            raise ValueError(f'{path.name}: lock {key} must be a nonempty list of names')
+
+
 def load_lock(path: Path) -> dict:
     """Parse and validate a Skill Sync lock; ValueError names the offending field."""
     lock = json.loads(read_regular_bounded(path), object_pairs_hook=_unique_object)
@@ -172,28 +214,9 @@ def load_lock(path: Path) -> dict:
         raise ValueError(f'{path.name}: invalid lock commit: expected a full lowercase SHA')
     if not isinstance(lock['version'], str) or not re.fullmatch(SEMVER, lock['version']):
         raise ValueError(f'{path.name}: invalid lock version: {lock["version"]!r}')
-    for key in ('roots', 'packages'):
-        if (not isinstance(lock[key], list) or not lock[key]
-                or not all(isinstance(value, str) for value in lock[key])):
-            raise ValueError(f'{path.name}: lock {key} must be a nonempty list of names')
-    files = lock['files']
-    if not isinstance(files, dict) or not files:
-        raise ValueError(f'{path.name}: lock files must be a nonempty object')
-    for name, spec in files.items():
-        if (not isinstance(name, str) or not safe_relative(name) or not isinstance(spec, dict)
-                or set(spec) != {'sha256', 'mode'} or not isinstance(spec['sha256'], str)
-                or not re.fullmatch(r'[0-9a-f]{64}', spec['sha256'])
-                or spec['mode'] not in (0o644, 0o755)):
-            raise ValueError(f'{path.name}: invalid lock file entry: {name!r}')
-    adaptations = lock['local_adaptations']
-    if not isinstance(adaptations, list):
-        raise ValueError(f'{path.name}: lock local_adaptations must be a list')
-    for entry in adaptations:
-        if (not isinstance(entry, dict) or set(entry) != {'path', 'reason'}
-                or not isinstance(entry['path'], str) or entry['path'] not in files
-                or not isinstance(entry['reason'], str) or not entry['reason'].strip()):
-            raise ValueError(f'{path.name}: lock local_adaptations entries need a locked '
-                             'path and a nonempty reason')
+    _validate_names(path, lock)
+    files = _lock_files(path, lock)
+    _validate_adaptations(path, lock, files)
     return lock
 
 
@@ -250,7 +273,7 @@ def lock_errors(repository: Path) -> list[str]:
                     'with Skill Sync (skills/skill-ownership/references/carrying.md)']
         carried = declared_version(repository / CARRIED_SKILL / 'SKILL.md')
         current = carried_files(repository)
-    except (OSError, ValueError, UnicodeError) as error:
+    except (OSError, ValueError) as error:
         return [str(error)]
     errors = []
     if lock['version'] != carried:

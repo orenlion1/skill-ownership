@@ -30,10 +30,11 @@ CLAUSE = ('This document routes requests to their owners. Each owner holds its w
           'guidance, and verification; follow the owner rather than restating or overriding it '
           'here. Everything else here is policy that no owner covers, and where such a policy '
           'limits an owner, the limit holds.')
+README = 'README.md'
 DEFAULT_ROOT_FILES = ('AGENTS.md', 'CLAUDE.md')
 ROOT_POLICY = 'policy/root-contract.json'
 ADVISORY_SKILL_BYTES = 16 * 1024
-SECTION = re.compile(r'^## (.*\S|.)', re.MULTILINE)
+SECTION = re.compile(r'^## ((?:[^\S\n]*+\S++)++|.)', re.MULTILINE)
 ROUTING_LINK = re.compile(r'\]\((?:\./)?([A-Za-z0-9_./-]+)/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md\)')
 ORDERED_ITEM = re.compile(r'^\s*\d+[.)]\s+')
 BULLET = re.compile(r'^\s*[-*+]\s+(\S+)')
@@ -69,21 +70,22 @@ def classify(body: str, routed_here: bool) -> tuple[str, list[str]]:
     return 'residual-policy', ['states a limit or rule without steps']
 
 
+def _string_list(value):
+    return isinstance(value, list) and bool(value) and all(isinstance(s, str) for s in value)
+
+
 def root_settings(repository: Path) -> tuple[list[str], str, str, list[str]]:
     """Root files, clause, skills directory and reviewed sections: from the policy when present."""
     policy_path = repository / ROOT_POLICY
-    if policy_path.is_file():
-        policy = json.loads(guardrails.read_regular(policy_path))
-        if isinstance(policy, dict):
-            files = policy.get('files')
-            reviewed = policy.get('audit_reviewed_sections')
-            if not (isinstance(reviewed, list) and all(isinstance(s, str) for s in reviewed)):
-                reviewed = []
-            if isinstance(files, list) and files and all(isinstance(f, str) for f in files):
-                skills_dir = policy.get('skills_dir') or 'skills'
-                for path in [*files, skills_dir]:
-                    docs_contract.inside(repository, path)
-                return files, policy.get('ownership_clause') or CLAUSE, skills_dir, reviewed
+    policy = json.loads(guardrails.read_regular(policy_path)) if policy_path.is_file() else {}
+    if isinstance(policy, dict) and _string_list(policy.get('files')):
+        files = policy['files']
+        reviewed = policy.get('audit_reviewed_sections')
+        skills_dir = policy.get('skills_dir') or 'skills'
+        for path in [*files, skills_dir]:
+            docs_contract.inside(repository, path)
+        return files, policy.get('ownership_clause') or CLAUSE, skills_dir, (
+            reviewed if _string_list(reviewed) else [])
     return ([name for name in DEFAULT_ROOT_FILES if (repository / name).is_file()],
             CLAUSE, 'skills', [])
 
@@ -104,7 +106,7 @@ def _suffixes(names: list[str]) -> tuple[list[str], list[str]]:
 def policy_advisories(repository: Path) -> list[dict]:
     """Optional policies the repository shows a signal for but has not configured."""
     repository = Path(repository)
-    readme = repository / 'README.md'
+    readme = repository / README
     try:
         policy_path = repository / ROOT_POLICY
         policy = json.loads(guardrails.read_regular(policy_path)) if policy_path.is_file() else {}
@@ -123,7 +125,7 @@ def policy_advisories(repository: Path) -> list[dict]:
                    if path.name.startswith('DIAGRAM-')) if directory.is_dir() else []
     bases, suffixes = _suffixes(names)
     suffixes = suffixes or ['.' + references[0].rsplit('.', 1)[-1]]
-    docs = {'readme': 'README.md', 'readme_required_sections': [],
+    docs = {'readme': README, 'readme_required_sections': [],
             'diagram_dir': diagram_dir, 'diagram_suffixes': suffixes,
             'routing_diagram': {'enabled': False,
                                 'dot': f'{diagram_dir}/DIAGRAM-skill-routing.dot'},
@@ -133,25 +135,46 @@ def policy_advisories(repository: Path) -> list[dict]:
     state = (f'it would report {len(errors)} error(s) to fix first' if errors
              else 'it passes as proposed')
     return [{'check': 'docs-contract', 'policy': f'{ROOT_POLICY} (`docs` key)',
-             'file': 'README.md',
+             'file': README,
              'reason': f'README.md references {len(references)} diagram file(s) under '
                        f'`{diagram_dir}`, and nothing checks that they exist or that each '
                        f'diagram set is complete; {state}',
              'proposal': json.dumps({'docs': docs}, indent=2)}]
 
 
-def audit(repository: Path) -> dict:
-    repository = Path(repository)
-    files, clause, skills_dir, reviewed = root_settings(repository)
-    if not files:
-        raise ValueError(f'no root file found in {repository}: expected '
-                         + ' or '.join(DEFAULT_ROOT_FILES))
-    contents = [guardrails.read_regular(repository / name) for name in files]
-    text = contents[0]
-    matches = list(SECTION.finditer(text))
-    preamble = text[:matches[0].start()] if matches else text
-    preamble_body = ' '.join(' '.join(preamble.splitlines()[1:]).split())
+def _oversized_skills(repository, skills_dir):
+    baseline = None
+    baseline_path = repository / guardrails.BASELINE_RELATIVE
+    if baseline_path.is_file():
+        baseline = guardrails.load_baseline(baseline_path)
+    oversized = []
+    for skill, size in guardrails.current_sizes(repository, skills_dir).items():
+        limit = baseline.get(skill) if baseline is not None else ADVISORY_SKILL_BYTES
+        if limit is not None and size > limit:
+            oversized.append({'skill': skill, 'bytes': size, 'limit': limit,
+                              'against': 'recorded baseline' if baseline is not None
+                              else 'advisory threshold (no baseline recorded)'})
+    return oversized
 
+
+def _naming_findings(repository, directories):
+    naming_findings = []
+    for directory in directories:
+        path = directory / 'SKILL.md'
+        relative = path.relative_to(repository).as_posix()
+        try:
+            fields = skill_validation.frontmatter_fields(guardrails.read_regular(path))
+        except ValueError as error:
+            naming_findings.append({'rule': 'NAME000', 'path': relative, 'severity': 'error',
+                                    'reason': str(error),
+                                    'source': skill_validation.STRUCTURE_SOURCE})
+            continue
+        naming_findings.extend(skill_validation.name_findings(
+            fields.get('name', ''), relative, directory.name))
+    return naming_findings
+
+
+def _sections(text, matches, skills_dir, reviewed):
     routed, sections = set(), []
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
@@ -167,33 +190,27 @@ def audit(repository: Path) -> dict:
         if section_class == 'workflow' and match.group(1) in reviewed:
             section['reviewed'] = True
         sections.append(section)
+    return routed, sections
+
+
+def audit(repository: Path) -> dict:
+    repository = Path(repository)
+    files, clause, skills_dir, reviewed = root_settings(repository)
+    if not files:
+        raise ValueError(f'no root file found in {repository}: expected '
+                         + ' or '.join(DEFAULT_ROOT_FILES))
+    contents = [guardrails.read_regular(repository / name) for name in files]
+    text = contents[0]
+    matches = list(SECTION.finditer(text))
+    preamble = text[:matches[0].start()] if matches else text
+    preamble_body = ' '.join(' '.join(preamble.splitlines()[1:]).split())
+
+    routed, sections = _sections(text, matches, skills_dir, reviewed)
 
     directories = guardrails.skill_dirs(repository, skills_dir)
     skills = [d.name for d in directories]
-    naming_findings = []
-    for directory in directories:
-        path = directory / 'SKILL.md'
-        relative = path.relative_to(repository).as_posix()
-        try:
-            fields = skill_validation.frontmatter_fields(guardrails.read_regular(path))
-        except ValueError as error:
-            naming_findings.append({'rule': 'NAME000', 'path': relative, 'severity': 'error',
-                                    'reason': str(error),
-                                    'source': skill_validation.STRUCTURE_SOURCE})
-            continue
-        naming_findings.extend(skill_validation.name_findings(
-            fields.get('name', ''), relative, directory.name))
-    baseline = None
-    baseline_path = repository / guardrails.BASELINE_RELATIVE
-    if baseline_path.is_file():
-        baseline = guardrails.load_baseline(baseline_path)
-    oversized = []
-    for skill, size in guardrails.current_sizes(repository, skills_dir).items():
-        limit = baseline.get(skill) if baseline is not None else ADVISORY_SKILL_BYTES
-        if limit is not None and size > limit:
-            oversized.append({'skill': skill, 'bytes': size, 'limit': limit,
-                              'against': 'recorded baseline' if baseline is not None
-                              else 'advisory threshold (no baseline recorded)'})
+    naming_findings = _naming_findings(repository, directories)
+    oversized = _oversized_skills(repository, skills_dir)
     return {
         'schema': 'skill-ownership-audit/v1',
         'root_files': files,
@@ -227,7 +244,9 @@ def blocking_count(report: dict) -> int:
 
 REFACTOR = 'skills/skill-ownership/references/refactor.md'
 AGENT_REQUEST = 'Refactor the root files into a routing table'
-DESCRIPTION = re.compile(r'^description:(.*)', re.MULTILINE)
+
+
+DESCRIPTION = re.compile(r'^description:([^\n]*+)', re.MULTILINE)
 
 
 def _routing_row(repository: Path, path: str) -> str:
@@ -252,6 +271,27 @@ def _line_of(repository: Path, name: str, needle: str) -> int:
     except (OSError, ValueError):
         pass
     return 1
+
+
+def _skill_corrections(report, repository, first, add):
+    for item in report['oversized_skills']:
+        add(f'Oversized skill `{item["skill"]}`', f'{item["skill"]}/SKILL.md', 1,
+            f'{item["bytes"]} bytes, over {item["limit"]} ({item["against"]}). Move detail from '
+            '`SKILL.md` into its references; record deliberate growth with `ratchet --record`.')
+    for item in report['broken_links']:
+        source = item.split(' links to ', 1)[0]
+        add('Broken link', source if (repository / source).is_file() else first, 1,
+            f'{item}. Correct the target or remove the link.')
+    for finding in report.get('naming_findings', []):
+        add(f'Naming {finding["rule"]} ({finding["severity"]})', finding['path'], 1,
+            f'{finding["reason"]}. Refactor step 6: rename as the naming reference directs and '
+            'update routes and references together.',
+            blocking=finding.get('severity') == 'error')
+    for advisory in report.get('policy_advisories', []):
+        add(f'Optional `{advisory["check"]}` check is not configured', advisory['file'], 1,
+            f'{advisory["reason"]}. To adopt it, merge this into `{ROOT_POLICY}`, list the '
+            'README sections readers must always find, and run `check`. It stays optional.',
+            blocking=False, block=advisory['proposal'], quiet=True)
 
 
 def corrections(report: dict, repository: Path) -> list[dict]:
@@ -292,24 +332,7 @@ def corrections(report: dict, repository: Path) -> list[dict]:
             _line_of(repository, first, f'{path}/SKILL.md'),
             f'Refactor step 4: remove that row from {roots}, or point it at the skill that now '
             'owns the request.')
-    for item in report['oversized_skills']:
-        add(f'Oversized skill `{item["skill"]}`', f'{item["skill"]}/SKILL.md', 1,
-            f'{item["bytes"]} bytes, over {item["limit"]} ({item["against"]}). Move detail from '
-            '`SKILL.md` into its references; record deliberate growth with `ratchet --record`.')
-    for item in report['broken_links']:
-        source = item.split(' links to ', 1)[0]
-        add('Broken link', source if (repository / source).is_file() else first, 1,
-            f'{item}. Correct the target or remove the link.')
-    for finding in report.get('naming_findings', []):
-        add(f'Naming {finding["rule"]} ({finding["severity"]})', finding['path'], 1,
-            f'{finding["reason"]}. Refactor step 6: rename as the naming reference directs and '
-            'update routes and references together.',
-            blocking=finding.get('severity') == 'error')
-    for advisory in report.get('policy_advisories', []):
-        add(f'Optional `{advisory["check"]}` check is not configured', advisory['file'], 1,
-            f'{advisory["reason"]}. To adopt it, merge this into `{ROOT_POLICY}`, list the '
-            'README sections readers must always find, and run `check`. It stays optional.',
-            blocking=False, block=advisory['proposal'], quiet=True)
+    _skill_corrections(report, repository, first, add)
     return found
 
 

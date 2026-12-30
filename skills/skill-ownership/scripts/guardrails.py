@@ -24,13 +24,15 @@ BASELINE_RELATIVE = 'policy/skill-size-baseline.json'
 BASELINE_SCHEMA = 'skill-size-baseline/v1'
 REMOVALS_SCHEMA = 'token-removals/v1'
 DUPLICATE_MIN_CHARS = 80
+HEADING_MARKER = '#'
+SKILL_FILE = 'SKILL.md'
 DESCRIPTION_MIN, DESCRIPTION_MAX = 40, 500
 MAX_BYTES = 1024 * 1024
 
 FENCE = re.compile(r'^\s*(```|~~~)')
 INLINE_CODE = re.compile(r'`([^`\n]+)`')
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+')
-HEADING = re.compile(r'^#{1,6}\s(.*)')
+HEADING = re.compile(r'^#{1,6}\s')
 LINK = re.compile(r'\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')
 SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
 EXPLICIT_ANCHOR = re.compile(r'<a\s+(?:id|name)="([^"]+)"')
@@ -78,8 +80,8 @@ def squash(text: str) -> str:
 # --- size ratchet -------------------------------------------------------------------------
 
 def current_sizes(repository: Path, skills_dir: str = 'skills') -> dict[str, int]:
-    return {f'{skills_dir}/{d.name}': (d / 'SKILL.md').stat().st_size
-            for d in skill_dirs(repository, skills_dir) if (d / 'SKILL.md').is_file()}
+    return {f'{skills_dir}/{d.name}': (d / SKILL_FILE).stat().st_size
+            for d in skill_dirs(repository, skills_dir) if (d / SKILL_FILE).is_file()}
 
 
 def load_baseline(path: Path) -> dict[str, int]:
@@ -139,7 +141,7 @@ def prose_blocks(text: str) -> set[str]:
 
     for line in split_code(text)[0]:
         stripped = line.strip()
-        if not stripped or stripped.startswith(('#', '|', '>', '---')):
+        if not stripped or stripped.startswith((HEADING_MARKER, '|', '>', '---')):
             flush()
             continue
         if LIST_ITEM.match(line):
@@ -157,7 +159,7 @@ def duplication_errors(repository: Path, skills_dir: str = 'skills',
     permitted = {normalize_block(text) for text in allowed}
     errors = []
     for directory in skill_dirs(repository, skills_dir):
-        skill_file = directory / 'SKILL.md'
+        skill_file = directory / SKILL_FILE
         if not skill_file.is_file():
             continue
         owned = prose_blocks(read_regular(skill_file))
@@ -185,7 +187,7 @@ def anchors(text: str) -> set[str]:
     for line in split_code(text)[0]:
         match = HEADING.match(line)
         # Markdown allows closing number signs after the title.
-        title = match.group(1).rstrip().rstrip('#').strip() if match else ''
+        title = line[match.end():].rstrip().rstrip(HEADING_MARKER).strip() if match else ''
         if not title:
             continue
         base = slug(title)
@@ -193,6 +195,28 @@ def anchors(text: str) -> set[str]:
         seen[base] = count + 1
         found.add(base if count == 0 else f'{base}-{count}')
     return found
+
+
+def _check_target(source, root, relative, target, anchors_of, errors):
+    path_part, _, anchor = target.partition('#')
+    resolved = (source.parent / path_part).resolve() if path_part else source.resolve()
+    if resolved != root and root not in resolved.parents:
+        errors.append(f'{relative} links outside the repository: {target}')
+        return
+    if not resolved.exists():
+        errors.append(f'{relative} links to a missing file: {target}')
+        return
+    if anchor and resolved.suffix == '.md' and anchor not in anchors_of(resolved):
+        errors.append(f'{relative} links to a missing heading: {target}')
+
+
+def _check_links(repository, source, root, anchors_of, errors):
+    relative = source.relative_to(repository)
+    prose = INLINE_CODE.sub('', '\n'.join(split_code(read_regular(source))[0]))
+    for target in LINK.findall(prose):
+        if SCHEME.match(target):
+            continue
+        _check_target(source, root, relative, target, anchors_of, errors)
 
 
 def link_errors(repository: Path, skills_dir: str = 'skills') -> list[str]:
@@ -206,21 +230,7 @@ def link_errors(repository: Path, skills_dir: str = 'skills') -> list[str]:
 
     for directory in skill_dirs(repository, skills_dir):
         for source in markdown_files(directory):
-            relative = source.relative_to(repository)
-            prose = INLINE_CODE.sub('', '\n'.join(split_code(read_regular(source))[0]))
-            for target in LINK.findall(prose):
-                if SCHEME.match(target):
-                    continue
-                path_part, _, anchor = target.partition('#')
-                resolved = (source.parent / path_part).resolve() if path_part else source.resolve()
-                if resolved != root and root not in resolved.parents:
-                    errors.append(f'{relative} links outside the repository: {target}')
-                    continue
-                if not resolved.exists():
-                    errors.append(f'{relative} links to a missing file: {target}')
-                    continue
-                if anchor and resolved.suffix == '.md' and anchor not in anchors_of(resolved):
-                    errors.append(f'{relative} links to a missing heading: {target}')
+            _check_links(repository, source, root, anchors_of, errors)
     return errors
 
 
@@ -255,7 +265,7 @@ def description_error(skill_file: Path) -> str | None:
 def description_errors(repository: Path, skills_dir: str = 'skills') -> list[str]:
     errors = []
     for directory in skill_dirs(repository, skills_dir):
-        skill_file = directory / 'SKILL.md'
+        skill_file = directory / SKILL_FILE
         if skill_file.is_file():
             error = description_error(skill_file)
             if error:

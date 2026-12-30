@@ -89,9 +89,9 @@ def check_duplication(repository: Path) -> tuple[list[str], str]:
     delegation = repository / delegation_contract.POLICY_RELATIVE
     if delegation.is_file():
         # The delegation contract requires its sentinel verbatim in every caller.
-        sentinel = json.loads(delegation.read_text(encoding='utf-8')).get(
+        required_text = json.loads(delegation.read_text(encoding='utf-8')).get(
             'required_caller_sentinel')
-        allowed = (sentinel,) if isinstance(sentinel, str) else ()
+        allowed = (required_text,) if isinstance(required_text, str) else ()
     errors = guardrails.duplication_errors(repository, skills_dir_of(repository), allowed)
     return errors, 'no rule is stated in both a SKILL.md and its references'
 

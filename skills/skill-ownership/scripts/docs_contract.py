@@ -18,7 +18,7 @@ from pathlib import Path
 
 README_DIAGRAM = re.compile(r'\(((?:[a-z0-9_-]+/)*DIAGRAM-[A-Za-z0-9._-]+)\)|'
                             r'(?:src|srcset)="((?:[a-z0-9_-]+/)*DIAGRAM-[A-Za-z0-9._-]+)"')
-HEADING = re.compile(r'^#{2,3} (.*\S|.)', re.MULTILINE)
+HEADING = re.compile(r'^#{2,3} ((?:[^\S\n]*+\S++)++|.)', re.MULTILINE)
 ROUTING_LINK = re.compile(r'\]\(skills/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md\)')
 
 
@@ -36,7 +36,7 @@ def inside(repository: Path, path: Path | str) -> Path:
     return candidate
 
 
-def load_docs_policy(path: Path) -> dict:
+def load_docs_policy(path: Path) -> dict | None:
     policy = json.loads(read_regular(path))
     if not isinstance(policy, dict) or policy.get('schema') != 'root-contract/v1':
         raise ValueError('policy must be root-contract/v1')
@@ -79,12 +79,25 @@ def diagram_bases(diagram_dir: Path, suffixes: list[str]) -> set[str]:
     return bases
 
 
-def check(repository: Path, docs: dict, root_file: str) -> list[str]:
-    errors: list[str] = []
-    try:
-        diagram_dir = inside(repository, docs['diagram_dir'])
-    except ValueError as error:
-        return [str(error)]
+def _check_routing(repository, docs, root_file, errors):
+    routing = docs['routing_diagram']
+    if routing['enabled']:
+        try:
+            dot = read_regular(inside(repository, routing['dot']))
+            routed = set(ROUTING_LINK.findall(
+                read_regular(inside(repository, root_file))))
+        except (OSError, ValueError) as error:
+            return errors + [str(error)]
+        if not routed:
+            errors.append(f'no routed skills found in {root_file}')
+        for skill in sorted(routed):
+            if skill not in dot:
+                errors.append(f'routing diagram {routing["dot"]} does not mention the routed '
+                              f'skill: {skill}')
+    return errors
+
+
+def _check_diagrams(diagram_dir, docs, errors):
     bases = diagram_bases(diagram_dir, docs['diagram_suffixes'])
     if not bases:
         errors.append(f'no diagram sets found under {diagram_dir}')
@@ -96,6 +109,15 @@ def check(repository: Path, docs: dict, root_file: str) -> list[str]:
     if len(bases) < docs['minimum']['diagram_sets']:
         errors.append(f'checked only {len(bases)} diagram sets; policy declares at least '
                       f'{docs["minimum"]["diagram_sets"]}')
+
+
+def check(repository: Path, docs: dict, root_file: str) -> list[str]:
+    errors: list[str] = []
+    try:
+        diagram_dir = inside(repository, docs['diagram_dir'])
+    except ValueError as error:
+        return [str(error)]
+    _check_diagrams(diagram_dir, docs, errors)
 
     try:
         readme = read_regular(inside(repository, docs['readme']))
@@ -116,21 +138,7 @@ def check(repository: Path, docs: dict, root_file: str) -> list[str]:
         if section not in headings:
             errors.append(f'{docs["readme"]} is missing the required section: {section}')
 
-    routing = docs['routing_diagram']
-    if routing['enabled']:
-        try:
-            dot = read_regular(inside(repository, routing['dot']))
-            routed = set(ROUTING_LINK.findall(
-                read_regular(inside(repository, root_file))))
-        except (OSError, ValueError) as error:
-            return errors + [str(error)]
-        if not routed:
-            errors.append(f'no routed skills found in {root_file}')
-        for skill in sorted(routed):
-            if skill not in dot:
-                errors.append(f'routing diagram {routing["dot"]} does not mention the routed '
-                              f'skill: {skill}')
-    return errors
+    return _check_routing(repository, docs, root_file, errors)
 
 
 def main() -> int:
@@ -146,7 +154,7 @@ def main() -> int:
             print('docs contract: not configured')
             return 0
         errors = check(args.repository, docs, args.root_file)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1
     for error in errors:

@@ -18,9 +18,9 @@ import re
 import sys
 from pathlib import Path
 
-HEADING = re.compile(r'^## (.*\S|.)', re.MULTILINE)
+HEADING = re.compile(r'^## ((?:[^\S\n]*+\S++)++|.)', re.MULTILINE)
 TITLE = re.compile(r'^# \S')
-ANY_HEADING = re.compile(r'^#{1,6} (.*\S|.)', re.MULTILINE)
+ANY_HEADING = re.compile(r'^#{1,6} ((?:[^\S\n]*+\S++)++|.)', re.MULTILINE)
 ROUTING_LINK = re.compile(r'\]\(skills/([a-z0-9]+(?:-[a-z0-9]+)*)/SKILL\.md\)')
 
 
@@ -36,6 +36,27 @@ def inside(repository: Path, path: Path | str) -> Path:
     if not candidate.resolve().is_relative_to(repository.resolve()):
         raise ValueError(f'{path}: expected a path inside the repository')
     return candidate
+
+
+def _validate_minimum(policy):
+    minimum = policy['minimum']
+    if (not isinstance(minimum, dict) or set(minimum) != {'sections', 'skills'}
+            or not all(isinstance(minimum[k], int) and minimum[k] >= 1 for k in minimum)):
+        raise ValueError('policy minimum must declare positive integer sections and skills')
+
+
+def _validate_sections(policy):
+    for key in ('allowed_sections', 'required_sections'):
+        if (not isinstance(policy[key], list) or not policy[key]
+                or not all(isinstance(s, str) and s for s in policy[key])):
+            raise ValueError(f'policy {key} must be a nonempty list of section titles')
+    if not set(policy['required_sections']) <= set(policy['allowed_sections']):
+        raise ValueError('required_sections must be a subset of allowed_sections')
+    reviewed = policy.get('audit_reviewed_sections', [])
+    if (not isinstance(reviewed, list) or not all(isinstance(s, str) and s for s in reviewed)
+            or not set(reviewed) <= set(policy['allowed_sections'])):
+        raise ValueError('policy audit_reviewed_sections must list section titles from '
+                         'allowed_sections')
 
 
 def load_policy(path: Path) -> dict:
@@ -56,21 +77,8 @@ def load_policy(path: Path) -> dict:
     clause = policy['ownership_clause']
     if not isinstance(clause, str) or not clause or clause != ' '.join(clause.split()):
         raise ValueError('policy ownership_clause must be a nonempty single-spaced sentence run')
-    for key in ('allowed_sections', 'required_sections'):
-        if (not isinstance(policy[key], list) or not policy[key]
-                or not all(isinstance(s, str) and s for s in policy[key])):
-            raise ValueError(f'policy {key} must be a nonempty list of section titles')
-    if not set(policy['required_sections']) <= set(policy['allowed_sections']):
-        raise ValueError('required_sections must be a subset of allowed_sections')
-    reviewed = policy.get('audit_reviewed_sections', [])
-    if (not isinstance(reviewed, list) or not all(isinstance(s, str) and s for s in reviewed)
-            or not set(reviewed) <= set(policy['allowed_sections'])):
-        raise ValueError('policy audit_reviewed_sections must list section titles from '
-                         'allowed_sections')
-    minimum = policy['minimum']
-    if (not isinstance(minimum, dict) or set(minimum) != {'sections', 'skills'}
-            or not all(isinstance(minimum[k], int) and minimum[k] >= 1 for k in minimum)):
-        raise ValueError('policy minimum must declare positive integer sections and skills')
+    _validate_sections(policy)
+    _validate_minimum(policy)
     return policy
 
 
@@ -122,6 +130,38 @@ def check_anchors(repository: Path, names: list[str], text: str) -> list[str]:
     return errors
 
 
+def _check_routes(first, skills_dir, policy, errors):
+    skills = sorted(p.name for p in skills_dir.iterdir()
+                    if p.is_dir() and not p.name.startswith('.')) if skills_dir.is_dir() else []
+    if not skills:
+        errors.append(f'no skills found under {skills_dir}')
+    routed = set(ROUTING_LINK.findall(first))
+    for skill in skills:
+        if skill not in routed:
+            errors.append(f'skill has no routing-table row: skills/{skill}')
+    for skill in sorted(routed):
+        if not (skills_dir / skill / 'SKILL.md').is_file():
+            errors.append(f'routing row names a skill with no SKILL.md: skills/{skill}')
+    if len(skills) < policy['minimum']['skills']:
+        errors.append(f'checked only {len(skills)} skills; policy declares at least '
+                      f'{policy["minimum"]["skills"]}')
+
+
+def _check_sections(first, policy, errors):
+    sections = HEADING.findall(first)
+    allowed = set(policy['allowed_sections'])
+    for section in sections:
+        if section not in allowed:
+            errors.append(f'section not in the allowlist (workflow content belongs in a '
+                          f'skill): ## {section}')
+    for section in policy['required_sections']:
+        if section not in sections:
+            errors.append(f'required section missing: ## {section}')
+    if len(sections) < policy['minimum']['sections']:
+        errors.append(f'checked only {len(sections)} sections; policy declares at least '
+                      f'{policy["minimum"]["sections"]}')
+
+
 def check(repository: Path, policy: dict) -> list[str]:
     errors: list[str] = []
     try:
@@ -151,33 +191,9 @@ def check(repository: Path, policy: dict) -> list[str]:
     errors.extend(check_preamble(first, first_name, policy['ownership_clause']))
     errors.extend(check_anchors(repository, policy['files'], first))
 
-    sections = HEADING.findall(first)
-    allowed = set(policy['allowed_sections'])
-    for section in sections:
-        if section not in allowed:
-            errors.append(f'section not in the allowlist (workflow content belongs in a '
-                          f'skill): ## {section}')
-    for section in policy['required_sections']:
-        if section not in sections:
-            errors.append(f'required section missing: ## {section}')
-    if len(sections) < policy['minimum']['sections']:
-        errors.append(f'checked only {len(sections)} sections; policy declares at least '
-                      f'{policy["minimum"]["sections"]}')
+    _check_sections(first, policy, errors)
 
-    skills = sorted(p.name for p in skills_dir.iterdir()
-                    if p.is_dir() and not p.name.startswith('.')) if skills_dir.is_dir() else []
-    if not skills:
-        errors.append(f'no skills found under {skills_dir}')
-    routed = set(ROUTING_LINK.findall(first))
-    for skill in skills:
-        if skill not in routed:
-            errors.append(f'skill has no routing-table row: skills/{skill}')
-    for skill in sorted(routed):
-        if not (skills_dir / skill / 'SKILL.md').is_file():
-            errors.append(f'routing row names a skill with no SKILL.md: skills/{skill}')
-    if len(skills) < policy['minimum']['skills']:
-        errors.append(f'checked only {len(skills)} skills; policy declares at least '
-                      f'{policy["minimum"]["skills"]}')
+    _check_routes(first, skills_dir, policy, errors)
     return errors
 
 
@@ -190,7 +206,7 @@ def main() -> int:
     try:
         policy = load_policy(inside(args.repository, policy_path.absolute()))
         errors = check(args.repository, policy)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1
     for error in errors:

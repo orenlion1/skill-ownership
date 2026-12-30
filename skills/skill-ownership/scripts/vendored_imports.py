@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 # The carried skill-ownership copy is locked by Skill Sync under policy/skill-sync/, not here.
 CARRIED_SKILL = 'skills/skill-ownership'
-VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
+VERSION = re.compile(r'(?a:\d+\.\d+\.\d+)')
 
 
 def read_regular(path):
@@ -32,6 +32,29 @@ def unique_object(pairs):
     return result
 
 
+def _validate_repository(skill, pin):
+    repository = pin['upstream_repository']
+    if not isinstance(repository, str):
+        raise ValueError(f'{skill}: invalid pin upstream_repository')
+    parsed = urlsplit(repository)
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment
+            or not parsed.path.strip('/') or re.search(r'\s', repository)):
+        raise ValueError(f'{skill}: invalid pin upstream_repository')
+
+
+def _validate_pin(skill, pin):
+    if not re.fullmatch(r'skills/[a-z0-9]+(?:-[a-z0-9]+)*', skill):
+        raise ValueError(f'invalid pin skill path: {skill}')
+    if not isinstance(pin, dict) or set(pin) != {'upstream_repository', 'commit', 'version'}:
+        raise ValueError(f'{skill}: pin needs upstream_repository, commit and version')
+    _validate_repository(skill, pin)
+    for field, pattern in [('commit', r'[0-9a-f]{40}'),
+                           ('version', VERSION.pattern)]:
+        if not isinstance(pin[field], str) or not re.fullmatch(pattern, pin[field]):
+            raise ValueError(f'{skill}: invalid pin {field}: {pin[field]!r}')
+
+
 def load_pins(path):
     pins = json.loads(read_regular(path), object_pairs_hook=unique_object)
     if (not isinstance(pins, dict) or set(pins) != {'schema', 'skills'}
@@ -39,23 +62,31 @@ def load_pins(path):
             or not isinstance(pins['skills'], dict) or not pins['skills']):
         raise ValueError('pin requires vendored-imports/v1 and a nonempty skills object')
     for skill, pin in pins['skills'].items():
-        if not re.fullmatch(r'skills/[a-z0-9]+(?:-[a-z0-9]+)*', skill):
-            raise ValueError(f'invalid pin skill path: {skill}')
-        if not isinstance(pin, dict) or set(pin) != {'upstream_repository', 'commit', 'version'}:
-            raise ValueError(f'{skill}: pin needs upstream_repository, commit and version')
-        repository = pin['upstream_repository']
-        if not isinstance(repository, str):
-            raise ValueError(f'{skill}: invalid pin upstream_repository')
-        parsed = urlsplit(repository)
-        if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
-                or parsed.password is not None or parsed.query or parsed.fragment
-                or not parsed.path.strip('/') or re.search(r'\s', repository)):
-            raise ValueError(f'{skill}: invalid pin upstream_repository')
-        for field, pattern in [('commit', r'[0-9a-f]{40}'),
-                               ('version', VERSION.pattern)]:
-            if not isinstance(pin[field], str) or not re.fullmatch(pattern, pin[field]):
-                raise ValueError(f'{skill}: invalid pin {field}: {pin[field]!r}')
+        _validate_pin(skill, pin)
     return pins['skills']
+
+
+def _parse_version_line(path, line):
+    match = re.fullmatch(r' {2}version: (?:"([^"\n]+)"|\x27([^\x27\n]+)\x27|([^\s\x27"]+))', line)
+    if not match:
+        raise ValueError(f'{path}: unsupported metadata field or version form')
+    return next(value for value in match.groups() if value is not None)
+
+
+def _metadata_lines(lines):
+    for line in lines:
+        if line.strip() and not line.startswith((' ', '\t', '#')):
+            break
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        yield line
+
+
+def _metadata_version(path, lines):
+    values = [_parse_version_line(path, line) for line in _metadata_lines(lines)]
+    if len(values) != 1 or not VERSION.fullmatch(values[0]):
+        raise ValueError(f'{path}: metadata needs exactly one valid version')
+    return values[0]
 
 
 def declared_version(path):
@@ -68,19 +99,7 @@ def declared_version(path):
         return None
     if len(metadata) != 1 or frontmatter[metadata[0]] != 'metadata:':
         raise ValueError(f'{path}: metadata must be a unique block mapping')
-    values = []
-    for line in frontmatter[metadata[0] + 1:]:
-        if line.strip() and not line.startswith((' ', '\t', '#')):
-            break
-        if not line.strip() or line.lstrip().startswith('#'):
-            continue
-        match = re.fullmatch(r'  version: (?:"([^"\n]+)"|\x27([^\x27\n]+)\x27|([^\s\x27"]+))', line)
-        if not match:
-            raise ValueError(f'{path}: unsupported metadata field or version form')
-        values.append(next(value for value in match.groups() if value is not None))
-    if len(values) != 1 or not VERSION.fullmatch(values[0]):
-        raise ValueError(f'{path}: metadata needs exactly one valid version')
-    return values[0]
+    return _metadata_version(path, frontmatter[metadata[0] + 1:])
 
 
 def check(root):
@@ -115,7 +134,7 @@ def main():
     args = parser.parse_args()
     try:
         count = check(args.repository)
-    except (OSError, ValueError, UnicodeError) as error:
+    except (OSError, ValueError) as error:
         print(f'error: vendored import pin check: {error}', file=sys.stderr)
         return 1
     print(f'vendored imports: {count} imported skill(s) checked — PASSED')
