@@ -288,7 +288,7 @@ def _line_of(repository: Path, name: str, needle: str) -> int:
 
 def _skill_corrections(report, repository, first, add):
     for item in report['oversized_skills']:
-        add(f'Oversized skill `{item["skill"]}`', f'{item["skill"]}/SKILL.md', 1,
+        add(f'Oversized skill `{item["skill"]}`', f'{item["skill"]}/{guardrails.SKILL_FILE}', 1,
             f'{item["bytes"]} bytes, over {item["limit"]} ({item["against"]}). Move detail from '
             '`SKILL.md` into its references; record deliberate growth with `ratchet --record`.')
     for item in report['broken_links']:
@@ -337,12 +337,12 @@ def corrections(report: dict, repository: Path) -> list[dict]:
                 'only states a limit, list its title under `audit_reviewed_sections` in '
                 f'`{ROOT_POLICY}`.')
     for path in report['unrouted_skills']:
-        add(f'Unrouted skill `{path}`', f'{path}/SKILL.md', 1,
+        add(f'Unrouted skill `{path}`', f'{path}/{guardrails.SKILL_FILE}', 1,
             f'Refactor step 4: add this row to the routing table in {roots}, then adjust the '
             'wording.', block=_routing_row(repository, path))
     for path in report['routes_without_skill']:
         add(f'Route without a skill `{path}`', first,
-            _line_of(repository, first, f'{path}/SKILL.md'),
+            _line_of(repository, first, f'{path}/{guardrails.SKILL_FILE}'),
             f'Refactor step 4: remove that row from {roots}, or point it at the skill that now '
             'owns the request.')
     _skill_corrections(report, repository, first, add)
