@@ -160,6 +160,13 @@ class AuditFixture(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'inside the repository'):
             ownership.skills_dir_of(self.root)
 
+    def test_policy_paths_use_only_real_checkout_entries(self):
+        (self.root / 'alias').symlink_to('skills', target_is_directory=True)
+        for path in ('alias/alpha', str(self.root / 'skills'), 'skills/../skills', '.'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                audit._policy_path(self.root, path)
+        self.assertEqual(audit._policy_path(self.root, 'skills/alpha'), 'skills/alpha')
+
     def test_repository_without_root_files_fails_clearly(self):
         (self.root / 'AGENTS.md').unlink()
         (self.root / 'CLAUDE.md').unlink()

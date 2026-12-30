@@ -65,6 +65,7 @@ while (($#)); do
         --cases-dir) cases_dir=$2 ;;
         --fixtures-dir) fixtures_dir=$2 ;;
         --output-dir) output_dir=$2 ;;
+        *) usage >&2; exit 2 ;;
       esac
       shift 2
       ;;
